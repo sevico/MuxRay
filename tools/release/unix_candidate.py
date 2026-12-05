@@ -73,7 +73,8 @@ def build(args):
                GOARCH=goarch, CGO_ENABLED='1', PYTHONOPTIMIZE='', PYTHONDONTWRITEBYTECODE='1', GOTELEMETRY='off')
     require(run(['go', 'env', 'GOHOSTARCH'], repo / 'desktop', env).strip() == goarch,
             f'Build {target} with a native {goarch} Go toolchain.')
-    command = ['wails', 'build', '-platform', f'{goos}/{goarch}', '-nopackage', '-trimpath',
+    # Wails defaults to a WebView2 strategy even for Linux and macOS targets.
+    command = ['wails', 'build', '-platform', f'{goos}/{goarch}', '-nopackage', '-trimpath', '-webview2=',
                '-ldflags', '-X github.com/sevico/muxray/internal/buildinfo.Version=' + args.version]
     if goos == 'linux':
         command += ['-tags', 'webkit2_41']

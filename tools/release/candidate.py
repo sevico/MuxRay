@@ -107,7 +107,7 @@ def binary_metadata(raw, *, goos='windows', goarch='amd64', tags=TAGS):
     modes = ('exe', 'pie') if goos == 'darwin' else ('exe',)
     require(settings.get('-buildmode') in modes and settings.get('-trimpath') == 'true', 'Expected trimmed production executable.')
     actual_tags = settings.get('-tags', '').split(',')
-    require(sorted(actual_tags) == sorted(tags), 'Unexpected build tags (overlay or prototype builds are unsupported).')
+    require(sorted(actual_tags) == sorted(tags), f'Unexpected build tags {actual_tags!r}. Expected {tags!r}.')
     require(re.search(r'^\s*path\s+github.com/sevico/muxray/desktop$', raw, re.M), 'Wrong application module.')
     deps = dict(re.findall(r'^\s*dep\s+(\S+)\s+(\S+)', raw, re.M))
     return {'goVersion': go_version, 'dependencies': deps, 'buildTags': tags}
