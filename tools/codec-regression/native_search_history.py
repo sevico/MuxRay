@@ -23,6 +23,7 @@ RELATIONS = {'keyframe_with_idr': '标记为关键帧，已观察到 IDR NAL',
              'undetermined': '检查范围不足，暂不能确定对照结果',
              'other_declaration': '该 FLV 帧类型不参与关键帧对照'}
 STATUS = re.compile(r'H\.264 检索完成：Tag \[(\d+), (\d+)\) · 检查 (\d+) 条 · 本批命中 (\d+) 条 · 读取 (\d+) byte。')
+IDR_LABELS = {'yes': 'IDR · 是', 'no': 'IDR · 否', 'unknown': 'IDR · 未知'}
 CASES = ['mp3-' + name for name in ('merged', 'split', 'interleaved', 'audio-barrier', 'missing-prefix')] + [
          'avc-' + name for name in ('pagination', 'unknown', 'idr-partial', 'missing-config')]
 
@@ -116,10 +117,11 @@ def verify_avc_page(ui, status, oracle, filter_name):
              filter_name == 'mismatches' and r['declarationRelation'] in ('keyframe_without_idr', 'inter_with_idr'))]
     rows = table_rows(ui)
     require([tag for tag, _ in rows] == [r['tagId'] for r in want] and count == len(want), 'AVC search page omitted, duplicated or invented a result')
-    for (_, actual), expected in zip(rows, want):
+    for (tag, actual), expected in zip(rows, want):
         texts = [r['text'] for r in actual]
-        require(RELATIONS[expected['declarationRelation']] in texts and 'IDR：' + expected['observedIDR'] in texts and
-                str(expected['dts']) in texts, 'AVC search DTS/relation/IDR differs')
+        require(str(expected['dts']) in texts, f'AVC search DTS differs for Tag {tag}')
+        require(RELATIONS[expected['declarationRelation']] in texts, f'AVC search declaration relation differs for Tag {tag}')
+        require(IDR_LABELS[expected['observedIDR']] in texts, f'AVC search displayed IDR state differs for Tag {tag}')
         span = expected['evidenceSpan']
         buttons = [row for row in actual if row['name'] == f'定位 H.264 Tag {expected["tagId"]} 证据']
         description = f'{span["byteOffset"]} : {span["bitOffset"]} · {span["bitLength"]} bit'

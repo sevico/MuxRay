@@ -51,11 +51,19 @@ class OwnedWindowTest(unittest.TestCase):
         window.get_wm_name.return_value = title
         return window
 
-    def lookup(self, windows, title=None):
+    def lookup(self, windows, title=None, *, language='zh-CN'):
         display = Mock()
         display.intern_atom.side_effect = lambda name: name
         display.screen.return_value.root.query_tree.return_value.children = windows
-        return smoke.owned_window(display, 42, 0, title)
+        return smoke.owned_window(display, 42, 0, title, language=language)
+
+    def test_english_mode_requires_the_owned_english_title(self):
+        title = 'MuxRay 0.2.1-dev · FLV Inspector'
+        target = self.window(42, title)
+        other = [self.window(17, title), self.window(42, 'MuxRay 0.2.1-dev · 码流透镜')]
+        self.assertIs(self.lookup(other + [target], language='en-US'), target)
+        with self.assertRaisesRegex(RuntimeError, 'missing/ambiguous owned window'):
+            self.lookup(other, language='en-US')
 
     def test_selects_only_owned_main_window_for_old_and_versioned_titles(self):
         titles = ['MuxRay · 码流透镜', 'MuxRay dev · 码流透镜', 'MuxRay 0.1.0-dev · 码流透镜',
