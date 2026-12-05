@@ -8,6 +8,11 @@ Tag → 详情 → Hex → 原生保存诊断 JSON → 关闭文件 → 正常�
 Desktop workflow 的 Linux job 会执行默认 smoke，并上传 JSON/日志证据；
 本机可用相同命令复现。Xvfb 运行本身不依赖登录到物理桌面。
 
+H.264/MP3 检索回归 job 还会对同一个生产二进制分别运行
+`--language-smoke zh-CN` 与 `--language-smoke en-US`。两轮使用同一生成样本，
+验证原生对话框标题、取消打开、结构警告、取消保存、再次保存、源文件释放及正常退出。
+两种界面都检查生成样本中未知 Tag 类型对应的同一个结构警告。
+
 依赖 Linux `/proc`、GTK 3 / WebKitGTK 4.1 运行库，以及系统 Python 的
 `pyatspi`、`Xlib`、`jsonschema`。Ubuntu 24.04 对应辅助包为 `dbus-x11 xvfb xauth
 libglib2.0-bin at-spi2-core python3-pyatspi python3-xlib python3-jsonschema`。
@@ -17,6 +22,10 @@ libglib2.0-bin at-spi2-core python3-pyatspi python3-xlib python3-jsonschema`。
 # 默认：4777 byte 的 generated 结构样本，106 Tag；Tag 4 带有效 slice 前缀（不含完整图像）。
 /usr/bin/python3 -B tools/desktop-native/linux_smoke.py \
   --output-dir "$PWD/.cache/linux-smoke-001"
+
+# 双语短流程使用生成样本。更换语言时同时更换输出目录。
+/usr/bin/python3 -B tools/desktop-native/linux_smoke.py \
+  --language-smoke en-US --output-dir "$PWD/.cache/linux-language-en-001" --timeout-seconds 240
 
 # 可选：显式给出已有生产二进制和用户本地文件，只读打开，不复制或上传媒体。
 /usr/bin/python3 -B tools/desktop-native/linux_smoke.py \
