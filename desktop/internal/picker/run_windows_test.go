@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sevico/muxray/desktop/internal/locale"
 	"golang.org/x/sys/windows"
 )
 
@@ -299,10 +300,10 @@ func TestParentDeathKillsContainedChild(t *testing.T) {
 func TestAlreadyCanceledAndInvalidOwner(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := Run(ctx, os.Args[0], 1); !errors.Is(err, context.Canceled) {
+	if _, err := Run(ctx, os.Args[0], 1, locale.Chinese); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if _, err := Run(context.Background(), os.Args[0], 0); !errors.Is(err, ErrProtocol) {
+	if _, err := Run(context.Background(), os.Args[0], 0, locale.Chinese); !errors.Is(err, ErrProtocol) {
 		t.Fatal(fmt.Sprint(err))
 	}
 }

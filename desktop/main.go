@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/sevico/muxray/desktop/internal/locale"
 	"github.com/sevico/muxray/internal/buildinfo"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -25,11 +26,14 @@ func main() {
 }
 
 func runDesktop() error {
-	host := newHost(openFileDialog)
+	language := locale.Detect()
+	labels := language.Dialogs()
+	host := newHost(func(ctx context.Context) (string, error) { return openFileDialog(ctx, language) })
+	host.native.language = language
 	host.native.saveDialog = func(ctx context.Context, name string) (string, error) {
 		return runtime.SaveFileDialog(ctx, runtime.SaveDialogOptions{
-			Title: "导出诊断快照 JSON", DefaultFilename: name,
-			Filters: []runtime.FileFilter{{DisplayName: "JSON 诊断快照 (*.json)", Pattern: "*.json"}},
+			Title: labels.SaveTitle, DefaultFilename: name,
+			Filters: []runtime.FileFilter{{DisplayName: labels.SaveFilter, Pattern: "*.json"}},
 		})
 	}
 	defer host.shutdown(context.Background())
@@ -38,7 +42,7 @@ func runDesktop() error {
 
 func appOptions(host *host) *options.App {
 	return &options.App{
-		Title: "MuxRay " + buildinfo.Version + " · 码流透镜", Width: 1200, Height: 800,
+		Title: "MuxRay " + buildinfo.Version + " · " + host.native.language.Title(), Width: 1200, Height: 800,
 		MinWidth: 860, MinHeight: 560,
 		BackgroundColour: options.NewRGB(245, 247, 250),
 		AssetServer:      &assetserver.Options{Assets: assets, Middleware: securityHeaders},

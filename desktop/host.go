@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sevico/muxray/desktop/internal/locale"
 	"github.com/sevico/muxray/internal/desktop"
 )
 
@@ -20,10 +21,11 @@ type host struct {
 	stop   sync.Once
 }
 
-// Native exposes only native dialogs and their bounded recovery results.
+// Native exposes the display language and native dialogs with bounded recovery.
 // Host lifecycle and the Wails context must never become callable from
 // JavaScript through binding reflection.
 type Native struct {
+	language      locale.Language
 	mu            sync.Mutex
 	ctx           context.Context
 	dialogCancel  context.CancelFunc
@@ -53,8 +55,10 @@ type PickResponse struct {
 
 func newHost(dialog fileDialog) *host {
 	app := desktop.New(context.Background())
-	return &host{app: app, native: &Native{dialog: dialog, api: app.Bindings(), capture: app.CaptureSnapshot, writeSnapshot: writeSnapshotFile}}
+	return &host{app: app, native: &Native{language: locale.Chinese, dialog: dialog, api: app.Bindings(), capture: app.CaptureSnapshot, writeSnapshot: writeSnapshotFile}}
 }
+
+func (n *Native) GetLocale() string { return string(n.language) }
 
 func (h *host) startup(ctx context.Context) {
 	h.native.mu.Lock()

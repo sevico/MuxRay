@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"unsafe"
 
+	"github.com/sevico/muxray/desktop/internal/locale"
 	"github.com/sevico/muxray/desktop/internal/picker"
 	"golang.org/x/sys/windows"
 )
@@ -48,7 +49,7 @@ func runPickerChild() (bool, int) {
 	return false, 0
 }
 
-func openFileDialog(ctx context.Context) (string, error) {
+func openFileDialog(ctx context.Context, language locale.Language) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -72,7 +73,7 @@ func openFileDialog(ctx context.Context) (string, error) {
 		},
 		restore: func(hwnd uintptr) { pickerEnable.Call(hwnd, 1) },
 	}, func() (string, error) {
-		return picker.Run(ctx, exe, owner)
+		return picker.Run(ctx, exe, owner, language)
 	})
 	if errors.Is(err, picker.ErrCanceled) {
 		return "", nil

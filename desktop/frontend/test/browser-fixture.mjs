@@ -13,7 +13,9 @@ export function syntheticHost() {
   window.smokeSavedSnapshots = [];
   const envelope = () => structuredClone({ apiVersion: 1, session, error: null });
   const span = { byteOffset: '9007199254740993', bitOffset: 0, bitLength: 88 };
-  window.go = { main: { Native: { OpenFLV: async requestId => {
+  window.go = { main: { Native: {
+    GetLocale: async () => new URL(window.location.href).searchParams.get('locale') ?? 'zh-CN',
+    OpenFLV: async requestId => {
     if (saveBusy) return { apiVersion: 1, requestId, pending: false, canceled: false, session: null, fileName: '', error: { code: 'busy', message: 'A synthetic save is still pending.' } };
     if (window.smokeMode === 'picker-cancel') return latestPick = { apiVersion: 1, requestId, pending: false, canceled: true, session: null, error: null, fileName: '' };
     dataset = window.smokeMode.startsWith('snapshot-') ? 'trends' : window.smokeMode;

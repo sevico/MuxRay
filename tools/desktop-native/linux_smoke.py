@@ -545,7 +545,8 @@ def run_worker(args):
     screen = display.Display()
     known = {}
     with (out / 'parent.stdout.log').open('w') as stdout, (out / 'parent.stderr.log').open('w') as stderr:
-        app = subprocess.Popen([str(args.binary)], stdout=stdout, stderr=stderr)
+        app = subprocess.Popen([str(args.binary)], stdout=stdout, stderr=stderr,
+                               env={**os.environ, 'MUXRAY_LANG': 'zh-CN'})
     observe(app.pid, known)
     executable_hash = digest(Path('/proc') / str(app.pid) / 'exe')
     require(executable_hash == record['binarySHA256'], 'running executable differs from recorded binary')

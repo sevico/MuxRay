@@ -11,6 +11,7 @@ import (
 	"unicode/utf16"
 	"unsafe"
 
+	"github.com/sevico/muxray/desktop/internal/locale"
 	"golang.org/x/sys/windows"
 )
 
@@ -196,13 +197,14 @@ func (d *childFileDialog) configure() bool {
 	if childHRESULTFailed(uint32(hr)) {
 		return false
 	}
-	title, _ := windows.UTF16FromString("选择 FLV 文件")
+	labels := locale.Detect().Dialogs()
+	title, _ := windows.UTF16FromString(labels.OpenTitle)
 	hr, _, _ = syscall.SyscallN(d.vtable.SetTitle, uintptr(unsafe.Pointer(d)), uintptr(unsafe.Pointer(&title[0])))
 	runtime.KeepAlive(title)
 	if childHRESULTFailed(uint32(hr)) {
 		return false
 	}
-	name, _ := windows.UTF16FromString("FLV 文件 (*.flv)")
+	name, _ := windows.UTF16FromString(labels.OpenFilter)
 	pattern, _ := windows.UTF16FromString("*.flv")
 	filter := childFilterSpec{&name[0], &pattern[0]}
 	hr, _, _ = syscall.SyscallN(d.vtable.SetFileTypes, uintptr(unsafe.Pointer(d)), 1, uintptr(unsafe.Pointer(&filter)))

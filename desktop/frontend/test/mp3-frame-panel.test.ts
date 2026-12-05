@@ -6,6 +6,7 @@ import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
+import * as locale from '../src/locale.ts';
 import * as codec from '../src/codec-details.ts';
 import * as hex from '../src/hex.ts';
 import type { MP3FramePanel as FramePanel } from '../src/CodecDetailPanel.tsx';
@@ -19,6 +20,7 @@ const compiled = ts.transpileModule(readFileSync(new URL('../src/CodecDetailPane
 const componentExports = {} as { MP3FramePanel: typeof FramePanel };
 new Function('require', 'exports', compiled)((name: string) => {
   if (name === 'react/jsx-runtime') return jsxRuntime;
+  if (name === './locale.ts') return locale;
   if (name === './codec-details') return codec;
   if (name === './hex') return hex;
   throw new Error(`Unexpected component import ${name}`);

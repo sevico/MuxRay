@@ -6,6 +6,7 @@ import type { ReactElement, ReactNode } from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
+import * as locale from '../src/locale.ts';
 import * as helpers from '../src/time-search.ts';
 import * as trends from '../src/tag-trends.ts';
 import type { TimeSearchPanel as Panel } from '../src/TimeSearchPanel.tsx';
@@ -17,6 +18,7 @@ const compiled = ts.transpileModule(readFileSync(new URL('../src/TimeSearchPanel
 const componentExports = {} as { TimeSearchPanel: typeof Panel };
 new Function('require', 'exports', compiled)((name: string) => {
   if (name === 'react/jsx-runtime') return jsxRuntime;
+  if (name === './locale.ts') return locale;
   if (name === './time-search') return helpers;
   if (name === './tag-trends') return trends;
   throw new Error(`Unexpected component import ${name}`);

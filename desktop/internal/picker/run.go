@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"strconv"
 	"time"
+
+	"github.com/sevico/muxray/desktop/internal/locale"
 )
 
 const maxDuration = 10 * time.Minute
@@ -22,11 +24,11 @@ type containment interface {
 // Run returns a path only after the child has actually exited successfully and
 // its kill-on-close Job has been closed. It never falls back to an in-process UI.
 // A caller should map ErrCanceled to its normal canceled-dialog behavior.
-func Run(ctx context.Context, exe string, owner uintptr) (string, error) {
-	return run(ctx, exe, owner, nil)
+func Run(ctx context.Context, exe string, owner uintptr, language locale.Language) (string, error) {
+	return run(ctx, exe, owner, []string{locale.EnvKey + "=" + string(language)})
 }
 
-// extraEnv is private and only used by subprocess tests; requests never use argv.
+// Requests use the private pipe. The child reads its display language at startup.
 func run(ctx context.Context, exe string, owner uintptr, extraEnv []string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, maxDuration)
 	defer cancel()

@@ -61,18 +61,18 @@ try {
   await click('Tag 索引');
   await waitFor("document.querySelector('tbody tr td')?.textContent === '0'");
   await click('0');
-  await waitFor("document.querySelector('.detail-heading h2')?.textContent === 'AMF0 Script Data'");
+  await waitFor("document.querySelector('.detail-panel .detail-heading h2')?.textContent === 'AMF0 Script Data'");
   assert.equal(await evaluate("document.querySelector('.field-value').textContent"), '<img onerror=alert(1)>字段值</img>');
   assert.equal(await evaluate("document.querySelector('.detail-panel img') === null"), true);
   assert.equal(await evaluate("document.querySelector('.detail-fields td:nth-child(4)').textContent"), '18446744073709551614 : 3');
   assert.equal(await evaluate("document.querySelector('.detail-badges').textContent.includes('语法解析完成') && document.querySelector('.detail-badges').textContent.includes('展示省略')"), true);
   await click('1');
-  await waitFor("document.querySelector('.detail-heading h2')?.textContent === 'AAC Audio'");
+  await waitFor("document.querySelector('.detail-panel .detail-heading h2')?.textContent === 'AAC Audio'");
   assert.equal(await evaluate("document.querySelector('.detail-panel').textContent.includes('不解码音频')"), true);
   assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true, 'Detail layout keeps horizontal scrolling inside its panes');
   await click('2');
-  await waitFor("document.querySelector('.detail-heading h2')?.textContent === 'AVC Video'");
-  assert.equal(await evaluate("document.querySelector('.detail-panel').textContent.includes('不解码 slice')"), true);
+  await waitFor("document.querySelector('.detail-panel .detail-heading h2')?.textContent === 'AVC Video'");
+  assert.equal(await evaluate("document.querySelector('.detail-panel').textContent.includes('不解码图像')"), true);
   assert.equal(await evaluate("document.querySelector('.detail-badges').textContent"), '语法解析完成');
   assert.deepEqual(await evaluate("(() => { const row = [...document.querySelectorAll('.detail-fields tbody tr')].find(row => row.cells[0].textContent === 'PTS'); return [row.cells[2].textContent, row.cells[3].textContent, row.cells[4].textContent]; })()"), ['-9223372036854775808', '—', '—']);
   assert.equal(await evaluate("[...document.querySelectorAll('.detail-fields tbody tr')].find(row => row.cells[0].textContent === 'nalUnitType').cells[3].textContent"), '18446744073709551614 : 3');
@@ -91,9 +91,9 @@ try {
   assert.equal(await evaluate("document.querySelector('.detail-diagnostics td:last-child').textContent"), '128 / 129');
   assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true, 'AVC fields stay inside the details pane');
   await click('6');
-  await waitFor("document.querySelector('.detail-heading h2')?.textContent === 'MP3 Audio'");
+  await waitFor("document.querySelector('.detail-panel .detail-heading h2')?.textContent === 'MP3 Audio'");
   assert.equal(await evaluate("document.querySelector('.detail-badges').textContent"), '语法解析完成');
-  assert.equal(await evaluate("document.querySelector('.detail-panel').textContent.includes('首个 MPEG Audio Layer III 固定帧头') && document.querySelector('.detail-panel').textContent.includes('不保证整帧完整') && document.querySelector('.detail-panel').textContent.includes('不校验 CRC') && document.querySelector('.detail-panel').textContent.includes('不分析 VBR')"), true);
+  assert.equal(await evaluate("document.querySelector('.detail-panel').textContent.includes('检查帧边界、VBR 声明、side-info 和头部 CRC')"), true);
   assert.deepEqual(await evaluate("(() => { const row = [...document.querySelectorAll('.detail-fields tbody tr')].find(row => row.cells[0].textContent === 'frameLengthBytes'); return [row.cells[2].textContent, row.cells[3].textContent, row.cells[4].textContent]; })()"), ['417', '—', '—']);
   assert.equal(await evaluate("document.querySelector('.detail-fields td:nth-child(4)').textContent"), '9007199254740995 : 0');
   await click('7');
@@ -144,7 +144,7 @@ try {
   assert.equal(await evaluate("document.querySelector('.results tbody tr td')?.textContent"), '100');
   await evaluate("window.smokeMode='summary-short-page'");
   await click('分析媒体');
-  await waitFor("document.querySelector('.summary-panel')?.getAttribute('aria-busy') === 'false' && document.querySelectorAll('.summary-events tbody tr').length === 37");
+  await waitFor("document.querySelector('.summary-panel[aria-label=媒体概览]')?.getAttribute('aria-busy') === 'false' && document.querySelectorAll('.summary-events tbody tr').length === 37");
   assert.equal(await evaluate("document.querySelector('.summary-coverage').textContent.includes('部分索引') && document.querySelector('.summary-coverage').textContent.includes('覆盖范围内分析完成') && document.querySelector('.summary-coverage').textContent.includes('205 Tag')"), true);
   assert.equal(await evaluate("document.querySelector('.summary-cards').textContent.includes('-9007199254740993') && document.querySelector('.summary-timing').textContent.includes('-9223372036854775808')"), true, 'Summary preserves signed values beyond 2^53');
   assert.equal(await evaluate("document.querySelector('.summary-events script') === null && document.querySelector('.summary-events tbody p').textContent === '<script>summary plain text</script>'"), true);
@@ -177,13 +177,13 @@ try {
   await click('关闭文件'); await waitFor("document.querySelector('.empty-state') !== null");
   await evaluate("window.smokeMode = 'summary-cancel-lost'");
   await click('打开 FLV 文件'); await waitFor("document.querySelector('.results tbody tr') !== null");
-  await click('分析媒体'); await waitFor("document.querySelector('.summary-panel')?.getAttribute('aria-busy') === 'true'");
+  await click('分析媒体'); await waitFor("document.querySelector('.summary-panel[aria-label=媒体概览]')?.getAttribute('aria-busy') === 'true'");
   assert.equal(await evaluate("document.querySelector('.results [role=tab]').disabled && document.querySelector('#tag-id-input').disabled && document.querySelector('#hex-offset-input').disabled && ![...document.querySelectorAll('button')].find(b=>b.textContent === '关闭文件').disabled"), true, 'Pending summary prevents reads while Close stays available');
   await click('取消媒体分析');
-  await waitFor("document.querySelector('.summary-panel [role=alert]')?.textContent.includes('尚未确认取消命令生效')");
+  await waitFor("document.querySelector('.summary-panel[aria-label=媒体概览] [role=alert]')?.textContent.includes('尚未确认取消命令生效')");
   assert.equal(await evaluate("document.querySelector('.summary-coverage') === null && document.querySelector('#tag-id-input').disabled"), true, 'Uncertain cancellation never publishes or resumes');
   await click('确认取消媒体分析');
-  await waitFor("document.querySelector('.summary-panel [role=alert]')?.textContent.includes('任务已取消') && !document.querySelector('#tag-id-input').disabled");
+  await waitFor("document.querySelector('.summary-panel[aria-label=媒体概览] [role=alert]')?.textContent.includes('任务已取消') && !document.querySelector('#tag-id-input').disabled");
   assert.deepEqual(await evaluate("window.smokeSummaryCalls.filter(call=>call.operation==='cancel').map(call=>call.requestId)"), ['1', '1']);
   await click('关闭文件'); await waitFor("document.querySelector('.empty-state') !== null");
   await evaluate("window.smokeMode = 'running'");
@@ -220,7 +220,7 @@ try {
   await click('分析媒体'); await waitFor("document.querySelector('.summary-coverage') !== null");
   assert.equal(await evaluate("document.querySelector('.summary-coverage').textContent.includes('305 Tag')"), true, 'Filtered Summary covers the same opened 305-Tag dataset');
   await evaluate("document.querySelector('[aria-label=\"查看 Tag 6 详情\"]').click()");
-  await waitFor("document.querySelector('.detail-heading h2')?.textContent === 'MP3 Audio'");
+  await waitFor("document.querySelector('.detail-panel .detail-heading h2')?.textContent === 'MP3 Audio'");
   await evaluate("document.querySelector('[aria-label=\"查看 Tag 6 原始字节\"]').click()");
   await waitFor("document.querySelector('.hex-grid tbody tr') !== null");
   assert.equal(await evaluate("document.querySelector('.filter-pagination').textContent.includes('[0, 199)') && document.querySelector('.summary-coverage') !== null && document.querySelectorAll('.results tbody tr').length === 100"), true, 'Filtered detail/Hex preserves filter page and ready Summary');
@@ -246,7 +246,19 @@ try {
   await waitFor("document.querySelectorAll('.results tbody tr').length === 1 && document.querySelector('.results tbody .tag-select').textContent === '6'");
   await click('关闭文件'); await waitFor("document.querySelector('.empty-state') !== null");
   console.log(JSON.stringify({ filterChecks: ['empty 4096-record window continues', 'sparse global IDs and previous cursor history', '100/53 matches with scan cursor 199', 'filtered MP3 detail and Hex retain Summary', 'inclusive nonmonotonic DTS', 'invalid range preserves applied results', 'clear filter restores page', 'missing versus invalid PreviousTagSize'] }));
-  console.log(JSON.stringify({ result: 'passed', host: 'synthetic only; native Wails not verified', checks: ['empty state', '100/100/5 pagination', 'exact large integers', 'escaped diagnostic text', 'partial results', 'AMF0/AAC/AVC/MP3 detail panes', 'AVC derived values without fabricated spans', 'AVC missing configuration', 'AVC context lookup budget', 'AVC bounded prefix diagnostics', 'MP3 fixed-header scope', 'MP3 free-format unknown derived values', 'MP3 malformed header and unsupported audio clear stale values', 'escaped field previews', 'exact byte/bit positions', '512-byte Hex windows', 'raw unsupported Tag without detail parse', 'cross-window and cross-byte selection', 'diagnostic point without range', 'empty EOF', 'Tag ID jump', 'summary exact signed metrics and partial coverage', 'summary bounded short-page next/history', 'unknown observed diagnostics', 'summary event Tag and point-Hex navigation', 'ready summary survives navigation', 'summary lost Start recovery', 'summary uncertain Cancel confirmation', 'source change invalidates all views', 'cancel', 'close', 'picker cancellation'], screenshot }, null, 2));
+  await evaluate("location.search = '?locale=en-US&smoke=snapshot-success'; true");
+  await waitFor("document.documentElement.lang === 'en-US' && document.querySelector('.empty-state') !== null");
+  assert.equal(await evaluate('document.title'), 'MuxRay · FLV Inspector');
+  await click('Open FLV file');
+  await waitFor("document.querySelector('.results tbody tr') !== null");
+  assert.equal(await evaluate("document.querySelector('.scan-card').getAttribute('aria-label')"), 'Scan status');
+  assert.doesNotMatch(await evaluate('document.body.innerText'), /\p{Script=Han}/u);
+  await click('Export diagnostic JSON');
+  await waitFor("document.querySelector('.snapshot-status')?.textContent.includes('Saved')");
+  assert.equal(await evaluate('window.smokeSavedSnapshots.length'), 1);
+  await click('Close file');
+  await waitFor("document.querySelector('.empty-state') !== null");
+  console.log(JSON.stringify({ result: 'passed', host: 'synthetic only; native Wails not verified', checks: ['empty state', '100/100/5 pagination', 'exact large integers', 'escaped diagnostic text', 'partial results', 'AMF0/AAC/AVC/MP3 detail panes', 'AVC derived values without fabricated spans', 'AVC missing configuration', 'AVC context lookup budget', 'AVC bounded prefix diagnostics', 'MP3 detail coverage', 'MP3 free-format unknown derived values', 'MP3 malformed header and unsupported audio clear stale values', 'escaped field previews', 'exact byte/bit positions', '512-byte Hex windows', 'raw unsupported Tag without detail parse', 'cross-window and cross-byte selection', 'diagnostic point without range', 'empty EOF', 'Tag ID jump', 'summary exact signed metrics and partial coverage', 'summary bounded short-page next/history', 'unknown observed diagnostics', 'summary event Tag and point-Hex navigation', 'ready summary survives navigation', 'summary lost Start recovery', 'summary uncertain Cancel confirmation', 'source change invalidates all views', 'cancel', 'close', 'picker cancellation'], screenshot }, null, 2));
 } finally {
   try { if (target) await call(`/close?target=${target}`); }
   finally { server.close(); }

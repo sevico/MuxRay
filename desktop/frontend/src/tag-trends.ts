@@ -1,5 +1,6 @@
 import type { TagTrendPoint } from './protocol.ts';
 import { unsigned } from './numbers.ts';
+import { t } from './locale.ts';
 
 export type TrendMetric = 'dts' | 'size' | 'delta';
 export type TrendType = 'all' | 'audio' | 'video' | 'script' | 'other';
@@ -33,9 +34,9 @@ export function trendIssues(point: TagTrendPoint, gap: bigint): TrendIssue[] {
   return issues;
 }
 export function trendContext(point: TagTrendPoint): string {
-  if (point.context === 'start') return '索引起点之前没有同类型、同 Stream ID 的 Tag';
-  if (point.context === 'budget_exhausted') return '前驱未知：已达到 4096 条回查上限';
-  return `相对 Tag ${point.previousTagId}（DTS ${point.previousDts} ms）`;
+  if (point.context === 'start') return t('索引起点之前没有同类型、同 Stream ID 的 Tag');
+  if (point.context === 'budget_exhausted') return t('前驱未知：已达到 4096 条回查上限');
+  return t('相对 Tag {previousTagId}（DTS {previousDts} ms）', { previousTagId: point.previousTagId, previousDts: point.previousDts });
 }
 export function trendValue(point: TagTrendPoint, metric: TrendMetric): bigint | null {
   return metric === 'size' ? BigInt(point.availableDataSize) : metric === 'dts' ? BigInt(point.dts) : point.deltaMs === null ? null : BigInt(point.deltaMs);

@@ -1,8 +1,17 @@
 import { StartTimeSearch, GetTimeSearch, CancelTimeSearch, CancelScan, CloseFile, GetDetail, GetDiagnostics, GetHex, GetSession, GetTags, GetFilteredTags, GetTagTrends, StartDetail, StartHex, StartSummary, GetSummary, CancelSummary, GetSummaryEvents, GetMediaCurves, StartAVCSearch, GetAVCSearch, CancelAVCSearch, StartCodecSearch, GetCodecSearch, CancelCodecSearch } from '../wailsjs/go/desktop/Bindings';
-import { OpenFLV, GetOpenResult, SaveSnapshot, GetSaveResult } from '../wailsjs/go/main/Native';
+import { GetLocale, OpenFLV, GetOpenResult, SaveSnapshot, GetSaveResult } from '../wailsjs/go/main/Native';
 import { desktop, main } from '../wailsjs/go/models';
 import type { API } from './protocol';
 import { timeSearchResponse, detailResponse, diagnosticResponse, hexResponse, pickResponse, sessionResponse, tagResponse, filteredTagResponse, tagTrendResponse, summaryResponse, summaryPageResponse, mediaCurveResponse, saveResponse, avcSearchResponse, codecSearchResponse } from './normalize';
+
+export async function startupLocale(): Promise<'zh-CN' | 'en-US'> {
+  try {
+    return (await GetLocale()) === 'en-US' ? 'en-US' : 'zh-CN';
+  } catch {
+    // The standalone browser can render before a synthetic host is installed.
+    return 'zh-CN';
+  }
+}
 
 // Actual generated bindings, not a mock HTTP API. No arbitrary URL, filesystem,
 // runtime lifecycle, or full-index endpoint is added to the UI.

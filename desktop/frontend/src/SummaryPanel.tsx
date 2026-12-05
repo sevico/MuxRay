@@ -2,6 +2,7 @@ import type { Controller, ViewState } from './controller';
 import type { SummaryKind, SummaryMetric, SummaryOverview } from './protocol';
 import { progressPercent, unsigned } from './numbers';
 import { summaryMP3Frame } from './summary';
+import { diagnosticMessage, diagnosticSeverity, t } from './locale.ts';
 
 export const summaryListNames: Record<SummaryKind, string> = { keyframes: '声明关键帧', aac: 'AAC 配置', avc: 'AVC 配置', mp3: 'MP3 帧头', diagnostics: '汇总诊断' };
 const sectionNames: Record<string, string> = {
@@ -33,59 +34,59 @@ const eventNames: Record<string, string> = { declaredKeyframe: '声明关键帧'
 const units: Record<string, string> = { tags: 'Tag', count: '项', byte: 'byte', ms: 'ms', bps: 'bit/s', Hz: 'Hz', kbps: 'kbit/s', px: 'px' };
 export function summaryMetricValue(metric: SummaryMetric): string {
   if (metric.value === null) return '—';
-  const value = metric.value === 'true' ? '是' : metric.value === 'false' ? '否' : metric.value;
-  return metric.unit ? `${value} ${units[metric.unit] ?? metric.unit}` : value;
+  const value = metric.value === 'true' ? t('是') : metric.value === 'false' ? t('否') : metric.value;
+  return metric.unit ? `${value} ${t(units[metric.unit] ?? metric.unit)}` : value;
 }
 function value(overview: SummaryOverview, section: string, name: string): string {
   const metric = overview.metrics.find(item => item.section === section && item.name === name);
   return metric?.value ?? '—';
 }
 function MetricTable({ metrics }: { metrics: SummaryMetric[] }) {
-  return <dl className="summary-facts">{metrics.map((metric, index) => <div key={`${metric.section}-${metric.name}-${index}`}><dt>{metricNames[metric.name] ?? metric.name}</dt><dd>{summaryMetricValue(metric)}</dd></div>)}</dl>;
+  return <dl className="summary-facts">{metrics.map((metric, index) => <div key={`${metric.section}-${metric.name}-${index}`}><dt>{t(metricNames[metric.name] ?? metric.name)}</dt><dd>{summaryMetricValue(metric)}</dd></div>)}</dl>;
 }
 export function SummaryPanel({ view, controller, disabled, message }: { view: ViewState; controller: Controller; disabled: boolean; message: (code: string) => string }) {
   const overview = view.summary, page = view.summaryPage;
   const list = overview?.lists.find(item => item.kind === view.summaryKind);
   const percent = progressPercent(view.summaryProcessed, view.summaryTotal);
   const sections = overview ? [...new Set(overview.metrics.map(item => item.section))] : [];
-  return <section className="summary-panel" aria-label="媒体概览" aria-busy={view.summaryRunning}>
-    <div className="summary-heading"><div><p className="eyebrow">MEDIA SUMMARY</p><h2>媒体概览</h2></div><div className="actions">
-      <button className="primary" disabled={disabled || view.summaryRunning} onClick={() => controller.startSummary()}>{overview || view.summaryState ? '重新分析媒体' : '分析媒体'}</button>
-      {view.summaryRunning && <button disabled={disabled || view.summaryCancelRequested} onClick={() => controller.cancelSummary()}>{view.summaryCancelRequested ? '正在确认取消…' : '取消媒体分析'}</button>}
+  return <section className="summary-panel" aria-label={t('媒体概览')} aria-busy={view.summaryRunning}>
+    <div className="summary-heading"><div><p className="eyebrow">{t('媒体汇总')}</p><h2>{t('媒体概览')}</h2></div><div className="actions">
+      <button className="primary" disabled={disabled || view.summaryRunning} onClick={() => controller.startSummary()}>{overview || view.summaryState ? t('重新分析媒体') : t('分析媒体')}</button>
+      {view.summaryRunning && <button disabled={disabled || view.summaryCancelRequested} onClick={() => controller.cancelSummary()}>{view.summaryCancelRequested ? t('正在确认取消…') : t('取消媒体分析')}</button>}
     </div></div>
-    {!overview && !view.summaryState && <p className="summary-note">按需汇总已索引的 Tag，查看编码、时间戳、区间码率和配置变化，再定位到详情与原始字节。</p>}
+    {!overview && !view.summaryState && <p className="summary-note">{t('按需汇总已索引的 Tag，查看编码、时间戳、区间码率和配置变化，再定位到详情与原始字节。')}</p>}
     {view.summaryRunning && <>
-      <div className="progress-line"><progress max="100" value={percent} aria-label="媒体分析进度" /><span>{view.summaryProcessed} / {view.summaryTotal} Tag</span></div>
-      <p className="summary-note" role="status">{view.summaryCancelRequested ? '取消尚未确认完成；正在等待底层读取结束。' : view.summaryState === 'recovering' ? '正在确认原媒体分析请求…' : '正在分析媒体；完成或取消后可继续读取 Tag 与 Hex。'}关闭文件仍可用。</p>
+      <div className="progress-line"><progress max="100" value={percent} aria-label={t('媒体分析进度')} /><span>{view.summaryProcessed} / {view.summaryTotal} Tag</span></div>
+      <p className="summary-note" role="status">{view.summaryCancelRequested ? t('取消尚未确认完成；正在等待底层读取结束。') : view.summaryState === 'recovering' ? t('正在确认原媒体分析请求…') : t('正在分析媒体；完成或取消后可继续读取 Tag 与 Hex。')}{t('关闭文件仍可用。')}</p>
     </>}
-    {view.summaryError && <div className="request-error" role="alert"><span>{message(view.summaryError)}</span>{view.summaryRetry && <button disabled={disabled} onClick={() => controller.retrySummary()}>{view.summaryRetry === 'reload' ? '重试媒体分析' : view.summaryCancelRequested ? '确认取消媒体分析' : '确认媒体分析结果'}</button>}</div>}
+    {view.summaryError && <div className="request-error" role="alert"><span>{message(view.summaryError)}</span>{view.summaryRetry && <button disabled={disabled} onClick={() => controller.retrySummary()}>{view.summaryRetry === 'reload' ? t('重试媒体分析') : view.summaryCancelRequested ? t('确认取消媒体分析') : t('确认媒体分析结果')}</button>}</div>}
     {overview && <>
-      <div className="summary-coverage" role="status"><span className={`status ${overview.scanComplete ? '' : 'partial'}`}>{overview.scanComplete ? '索引完整' : '部分索引'}</span><span className={`status ${overview.complete ? '' : 'partial'}`}>{overview.complete ? '覆盖范围内分析完成' : '覆盖范围内部分分析'}</span><span>覆盖 {overview.indexedTags} Tag · 原文件 {overview.sourceSize} byte</span>{(overview.scanHasErrors || overview.hasErrors) && <span className="problem">{overview.scanHasErrors ? '存在结构错误' : ''}{overview.scanHasErrors && overview.hasErrors ? ' · ' : ''}{overview.hasErrors ? '存在媒体分析错误' : ''}</span>}</div>
-      {!overview.scanComplete && <p className="summary-note">这些数值只覆盖已提交的索引前缀，不代表整个文件。</p>}
+      <div className="summary-coverage" role="status"><span className={`status ${overview.scanComplete ? '' : 'partial'}`}>{overview.scanComplete ? t('索引完整') : t('部分索引')}</span><span className={`status ${overview.complete ? '' : 'partial'}`}>{overview.complete ? t('覆盖范围内分析完成') : t('覆盖范围内部分分析')}</span><span>{t('覆盖 {indexedTags} Tag · 原文件 {sourceSize} byte', { indexedTags: overview.indexedTags, sourceSize: overview.sourceSize })}</span>{(overview.scanHasErrors || overview.hasErrors) && <span className="problem">{overview.scanHasErrors ? t('存在结构错误') : ''}{overview.scanHasErrors && overview.hasErrors ? ' · ' : ''}{overview.hasErrors ? t('存在媒体分析错误') : ''}</span>}</div>
+      {!overview.scanComplete && <p className="summary-note">{t('这些数值只覆盖已提交的索引前缀，不代表整个文件。')}</p>}
       <div className="summary-cards">
-        <div><span>音频 / 视频 / 脚本 / 其他 Tag</span><strong>{['audio', 'video', 'script', 'other'].map(name => value(overview, 'tags', name)).join(' / ')}</strong></div>
-        <div><span>AAC / MP3 Tag · 编码切换</span><strong>{value(overview, 'audioCodecs', 'aacTagCount')} / {value(overview, 'audioCodecs', 'mp3TagCount')} · {value(overview, 'audioCodecs', 'switchCount')}</strong></div>
-        <div><span>声明关键帧 · 平均 GOP 时长</span><strong>{value(overview, 'keyframes', 'declaredCount')} · {value(overview, 'gop', 'averageDurationMs')} ms</strong></div>
-        <div><span>AAC / AVC 配置变化</span><strong>{value(overview, 'aac', 'changeCount')} / {value(overview, 'avc', 'changeCount')}</strong></div>
-        <div><span>MP3 完整帧 / 未确认字节</span><strong>{value(overview, 'mp3Frames', 'completeFrameCount')} / {value(overview, 'mp3Frames', 'unresolvedBytes')}</strong></div>
-        <div><span>MP3 逐帧参数 / 声明码率变化</span><strong>{value(overview, 'mp3Frames', 'parameterChangeCount')} / {value(overview, 'mp3Frames', 'bitrateChangeCount')}</strong></div>
-        <div><span>音视频起点 / 终点极值偏差</span><strong>{value(overview, 'avSync', 'startExtremaSkewMs')} / {value(overview, 'avSync', 'endExtremaSkewMs')} ms</strong></div>
+        <div><span>{t('音频 / 视频 / 脚本 / 其他 Tag')}</span><strong>{['audio', 'video', 'script', 'other'].map(name => value(overview, 'tags', name)).join(' / ')}</strong></div>
+        <div><span>{t('AAC / MP3 Tag · 编码切换')}</span><strong>{value(overview, 'audioCodecs', 'aacTagCount')} / {value(overview, 'audioCodecs', 'mp3TagCount')} · {value(overview, 'audioCodecs', 'switchCount')}</strong></div>
+        <div><span>{t('声明关键帧 · 平均 GOP 时长')}</span><strong>{value(overview, 'keyframes', 'declaredCount')} · {value(overview, 'gop', 'averageDurationMs')} ms</strong></div>
+        <div><span>{t('AAC / AVC 配置变化')}</span><strong>{value(overview, 'aac', 'changeCount')} / {value(overview, 'avc', 'changeCount')}</strong></div>
+        <div><span>{t('MP3 完整帧 / 未确认字节')}</span><strong>{value(overview, 'mp3Frames', 'completeFrameCount')} / {value(overview, 'mp3Frames', 'unresolvedBytes')}</strong></div>
+        <div><span>{t('MP3 逐帧参数 / 声明码率变化')}</span><strong>{value(overview, 'mp3Frames', 'parameterChangeCount')} / {value(overview, 'mp3Frames', 'bitrateChangeCount')}</strong></div>
+        <div><span>{t('音视频起点 / 终点极值偏差')}</span><strong>{value(overview, 'avSync', 'startExtremaSkewMs')} / {value(overview, 'avSync', 'endExtremaSkewMs')} ms</strong></div>
       </div>
-      <div className="summary-table-area"><table className="summary-timing"><thead><tr><th>时间轴</th><th>最小 / 最大 (ms)</th><th>回退 / 重复</th><th>平均区间码率 (bit/s)</th></tr></thead><tbody>{['audio', 'video', 'mp3', 'videoPts'].map(track => {
+      <div className="summary-table-area"><table className="summary-timing"><thead><tr><th>{t('时间轴')}</th><th>{t('最小 / 最大 (ms)')}</th><th>{t('回退 / 重复')}</th><th>{t('平均区间码率 (bit/s)')}</th></tr></thead><tbody>{['audio', 'video', 'mp3', 'videoPts'].map(track => {
         const timing = track === 'videoPts' ? track : track + 'Timing';
-        return <tr key={track}><td>{sectionNames[timing]}</td><td>{value(overview, timing, 'minMs')} / {value(overview, timing, 'maxMs')}</td><td>{value(overview, timing, 'regressionCount')} / {value(overview, timing, 'duplicateCount')}</td><td>{track === 'videoPts' ? '—' : value(overview, track + 'Bitrate', 'averageBitsPerSecond')}</td></tr>;
+        return <tr key={track}><td>{t(sectionNames[timing])}</td><td>{value(overview, timing, 'minMs')} / {value(overview, timing, 'maxMs')}</td><td>{value(overview, timing, 'regressionCount')} / {value(overview, timing, 'duplicateCount')}</td><td>{track === 'videoPts' ? '—' : value(overview, track + 'Bitrate', 'averageBitsPerSecond')}</td></tr>;
       })}</tbody></table></div>
-      {overview.metrics.some(metric => metric.section === 'mp3Frames') && <p className="summary-note">MP3 按各 Tag 内连续帧边界逐帧检查，事件中的 DTS 属于所在 Tag。完整帧采样时长不扣除编码延迟或填充，不代表解码后播放时长；自由格式、截断和预算外字节保留未知，事件省略后仍继续汇总。</p>}
-      <p className="summary-note">关键帧依据封装声明；区间码率只计算可归属时间区间的媒体载荷。音视频偏差是时间范围的数值比较，不代表播放同步质量。未知值显示“—”。</p>
-      <details className="summary-all-metrics"><summary>全部指标与计算覆盖范围（{overview.metrics.length} 项）</summary><div className="summary-metric-groups">{sections.map(section => <section key={section}><h3>{sectionNames[section] ?? section}</h3><MetricTable metrics={overview.metrics.filter(metric => metric.section === section)} /></section>)}</div></details>
-      <div className="summary-events"><h3>事件与定位</h3><div className="tabs" role="tablist" aria-label="媒体事件类型">{overview.lists.map(item => <button key={item.kind} role="tab" aria-selected={view.summaryKind === item.kind} disabled={disabled} onClick={() => controller.selectSummaryKind(item.kind)}>{summaryListNames[item.kind]} ({item.retained})</button>)}</div>
-        <p className="summary-note">观测总数 {list?.observed ?? '未知（已省略）'} · 实际保留 {list?.retained ?? '—'}{list?.truncated ? ' · 事件受保留上限限制，部分事件已省略' : ''} · 每页最多 100 条</p>
-        {view.summaryPageError && <div className="request-error" role="alert"><span>{message(view.summaryPageError)}</span><button disabled={disabled} onClick={() => controller.retrySummaryPage()}>重试媒体事件页</button></div>}
-        <div className="summary-table-area" aria-busy={view.summaryPageLoading}>{view.summaryPageLoading ? <p className="summary-note" role="status">正在读取媒体事件页…</p> : page?.events.length ? <table><thead><tr><th>事件 / 值</th><th>Tag / 详情</th><th>原始位置 : bit</th><th>DTS (ms)</th></tr></thead><tbody>{page.events.map(event => <tr key={event.id}><td><strong>{eventNames[event.title] ?? event.title}</strong>{event.severity && <span className={`severity severity-${event.severity}`}>{event.severity}</span>}{event.message && <p>{event.message}</p>}{event.values.length > 0 && <details><summary>事件参数</summary><MetricTable metrics={event.values} /></details>}</td><td>{event.tagId === null ? '—' : <button className="source-link" disabled={disabled} aria-label={summaryMP3Frame(event) === undefined ? `从媒体事件跳转 Tag ${event.tagId}` : `从媒体事件跳转 Tag ${event.tagId} 帧 ${summaryMP3Frame(event)}`}  onClick={() => controller.locateSummaryEvent(event, 'tag')}>{event.tagId}{summaryMP3Frame(event) !== undefined && ` / 帧 ${summaryMP3Frame(event)}`}</button>}</td><td><button className="source-link" disabled={disabled} aria-label={`定位媒体事件 ${event.id} 原始字节`} onClick={() => controller.locateSummaryEvent(event, 'hex')}>{event.offset} : {event.bitOffset}</button></td><td>{event.dts ?? '—'}</td></tr>)}</tbody></table> : <p className="summary-note">当前类别没有保留的事件。</p>}</div>
-        <div className="pagination"><span>{page ? `起点 ${page.bounds.start} · 本页 ${page.events.length} 条 · 保留 ${page.bounds.total} 条` : '尚无媒体事件页'}</span><div>
-          <button disabled={disabled || !page || view.summaryPageLoading || page.bounds.start === '0'} onClick={() => controller.pageSummary('first')}>媒体事件首页</button>
-          <button disabled={disabled || !page || view.summaryPageLoading || view.summaryPrevious === null} onClick={() => controller.pageSummary('previous')}>媒体事件上一页</button>
-          <button disabled={disabled || !page || view.summaryPageLoading || unsigned(page.bounds.next) >= unsigned(page.bounds.total)} onClick={() => controller.pageSummary('next')}>媒体事件下一页</button>
+      {overview.metrics.some(metric => metric.section === 'mp3Frames') && <p className="summary-note">{t('MP3 按各 Tag 内连续帧边界逐帧检查，事件中的 DTS 属于所在 Tag。完整帧采样时长不扣除编码延迟或填充，不代表解码后播放时长；自由格式、截断和预算外字节保留未知，事件省略后仍继续汇总。')}</p>}
+      <p className="summary-note">{t('关键帧依据封装声明；区间码率只计算可归属时间区间的媒体载荷。音视频偏差是时间范围的数值比较，不代表播放同步质量。未知值显示“—”。')}</p>
+      <details className="summary-all-metrics"><summary>{t('全部指标与计算覆盖范围（{length} 项）', { length: overview.metrics.length })}</summary><div className="summary-metric-groups">{sections.map(section => <section key={section}><h3>{t(sectionNames[section] ?? section)}</h3><MetricTable metrics={overview.metrics.filter(metric => metric.section === section)} /></section>)}</div></details>
+      <div className="summary-events"><h3>{t('事件与定位')}</h3><div className="tabs" role="tablist" aria-label={t('媒体事件类型')}>{overview.lists.map(item => <button key={item.kind} role="tab" aria-selected={view.summaryKind === item.kind} disabled={disabled} onClick={() => controller.selectSummaryKind(item.kind)}>{t(summaryListNames[item.kind])} ({item.retained})</button>)}</div>
+        <p className="summary-note">{t('观测总数 ')}{list?.observed ?? t('未知（已省略）')}{t(' · 实际保留 ')}{list?.retained ?? '—'}{list?.truncated ? t(' · 事件受保留上限限制，部分事件已省略') : ''}{t(' · 每页最多 100 条')}</p>
+        {view.summaryPageError && <div className="request-error" role="alert"><span>{message(view.summaryPageError)}</span><button disabled={disabled} onClick={() => controller.retrySummaryPage()}>{t('重试媒体事件页')}</button></div>}
+        <div className="summary-table-area" aria-busy={view.summaryPageLoading}>{view.summaryPageLoading ? <p className="summary-note" role="status">{t('正在读取媒体事件页…')}</p> : page?.events.length ? <table><thead><tr><th>{t('事件 / 值')}</th><th>{t('Tag / 详情')}</th><th>{t('原始位置 : bit')}</th><th>DTS (ms)</th></tr></thead><tbody>{page.events.map(event => <tr key={event.id}><td><strong>{t(eventNames[event.title] ?? event.title)}</strong>{event.severity && <span className={`severity severity-${event.severity}`}>{diagnosticSeverity(event.severity)}</span>}{event.message && <p title={event.message}>{diagnosticMessage(event.title, event.message)}</p>}{event.values.length > 0 && <details><summary>{t('事件参数')}</summary><MetricTable metrics={event.values} /></details>}</td><td>{event.tagId === null ? '—' : <button className="source-link" disabled={disabled} aria-label={summaryMP3Frame(event) === undefined ? t('从媒体事件跳转 Tag {tagId}', { tagId: event.tagId }) : t('从媒体事件跳转 Tag {tagId} 帧 {value}', { tagId: event.tagId, value: summaryMP3Frame(event) })}  onClick={() => controller.locateSummaryEvent(event, 'tag')}>{event.tagId}{summaryMP3Frame(event) !== undefined && t(' / 帧 {value}', { value: summaryMP3Frame(event) })}</button>}</td><td><button className="source-link" disabled={disabled} aria-label={t('定位媒体事件 {id} 原始字节', { id: event.id })} onClick={() => controller.locateSummaryEvent(event, 'hex')}>{event.offset} : {event.bitOffset}</button></td><td>{event.dts ?? '—'}</td></tr>)}</tbody></table> : <p className="summary-note">{t('当前类别没有保留的事件。')}</p>}</div>
+        <div className="pagination"><span>{page ? t('起点 {start} · 本页 {length} 条 · 保留 {total} 条', { start: page.bounds.start, length: page.events.length, total: page.bounds.total }) : t('尚无媒体事件页')}</span><div>
+          <button disabled={disabled || !page || view.summaryPageLoading || page.bounds.start === '0'} onClick={() => controller.pageSummary('first')}>{t('媒体事件首页')}</button>
+          <button disabled={disabled || !page || view.summaryPageLoading || view.summaryPrevious === null} onClick={() => controller.pageSummary('previous')}>{t('媒体事件上一页')}</button>
+          <button disabled={disabled || !page || view.summaryPageLoading || unsigned(page.bounds.next) >= unsigned(page.bounds.total)} onClick={() => controller.pageSummary('next')}>{t('媒体事件下一页')}</button>
         </div></div>
       </div>
     </>}

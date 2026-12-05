@@ -5,14 +5,16 @@ package main
 import (
 	"context"
 
+	"github.com/sevico/muxray/desktop/internal/locale"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 func runPickerChild() (bool, int) { return false, 0 }
 
-func openFileDialog(ctx context.Context) (string, error) {
+func openFileDialog(ctx context.Context, language locale.Language) (string, error) {
+	labels := language.Dialogs()
 	return runtime.OpenFileDialog(ctx, runtime.OpenDialogOptions{
-		Title:   "选择 FLV 文件",
-		Filters: []runtime.FileFilter{{DisplayName: "FLV 文件 (*.flv)", Pattern: "*.flv"}},
+		Title:   labels.OpenTitle,
+		Filters: []runtime.FileFilter{{DisplayName: labels.OpenFilter, Pattern: "*.flv"}},
 	})
 }

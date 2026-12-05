@@ -6,6 +6,7 @@ import type { ReactElement, ReactNode } from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
+import * as locale from '../src/locale.ts';
 import * as helpers from '../src/codec-search.ts';
 import type { CodecSearchPanel as Panel } from '../src/CodecSearchPanel.tsx';
 import { ready, row, setup, settle } from './codec-search-fixture.ts';
@@ -16,6 +17,7 @@ const compiled = ts.transpileModule(readFileSync(new URL('../src/CodecSearchPane
 const componentExports = {} as { CodecSearchPanel: typeof Panel };
 new Function('require', 'exports', compiled)((name: string) => {
   if (name === 'react/jsx-runtime') return jsxRuntime;
+  if (name === './locale.ts') return locale;
   if (name === './codec-search') return helpers;
   throw new Error(`Unexpected component import ${name}`);
 }, componentExports);

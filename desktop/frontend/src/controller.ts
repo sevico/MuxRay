@@ -22,6 +22,7 @@ import { FILTER_HISTORY_LIMIT, validateFilteredTagPage, validateTagFilter } from
 import type { TagTrendPage } from './protocol.ts';
 import { TREND_PAGE_SIZE, validateTagTrendPage } from './tag-trend-protocol.ts';
 import type { SaveRequest, SaveResponse, SnapshotRequest, SnapshotTrend } from './protocol.ts';
+import { t } from './locale.ts';
 
 export const PAGE_SIZE = 100;
 export const POLL_MS = 200;
@@ -686,7 +687,7 @@ export class Controller {
     this.update({ trendSelectedId: id });
     this.showHex({ offset: (unsigned(point.offset) + (target === 'payload' ? 11n : 0n)).toString(), bitOffset: 0,
       bitLength: (point.availableDataSize + (target === 'tag' ? 11 : 0)) * 8,
-      label: target === 'tag' ? `Tag ${id} 范围` : `Tag ${id} payload（实际 ${point.availableDataSize} / 声明 ${point.dataSize} byte）` });
+      label: target === 'tag' ? t('Tag {id} 范围', { id }) : t('Tag {id} payload（实际 {availableDataSize} / 声明 {dataSize} byte）', { id, availableDataSize: point.availableDataSize, dataSize: point.dataSize }) });
   }
   private ensurePage(): void {
     if (this.disposed || this.paging || this.refreshStatus || this.pollFailed || !this.ready() || this.state.page || this.state.filteredPage || this.state.summaryRunning || this.state.avcSearchRunning || this.state.codecSearchRunning || this.state.timeSearchRunning) return;
@@ -834,7 +835,7 @@ export class Controller {
     if (this.disposed || this.state.summaryRunning || this.state.avcSearchRunning || this.state.codecSearchRunning || this.state.timeSearchRunning || this.detailBusy || !this.detailPaused || !this.detailRequest ||
         this.state.detailState !== 'ready' || !page || !this.ready() || this.refreshStatus || this.pollFailed) return;
     const index = mp3FrameIndex(text);
-    if (index === null) { this.update({ mp3JumpError: '请输入 0–4294967295 之间的十进制整数帧号（索引从 0 开始）。' }); return; }
+    if (index === null) { this.update({ mp3JumpError: t('请输入 0–4294967295 之间的十进制整数帧号（索引从 0 开始）。') }); return; }
     this.update({ mp3JumpError: null });
     if (page.state === 'ready' && mp3FrameSelection(this.state.detail)?.selected === index) return;
     if (this.nextReadID === 18446744073709551615n) { this.update({ detailError: 'id_exhausted' }); return; }
@@ -890,7 +891,7 @@ export class Controller {
         item.current === source.current && item.span.byteOffset === source.span.byteOffset && item.span.bitLength === source.span.bitLength) ||
         this.state.summaryRunning || this.state.avcSearchRunning || this.state.codecSearchRunning || this.state.timeSearchRunning || !this.ready() || this.refreshStatus || this.pollFailed) return;
     if (destination === 'tag') this.jumpTag(source.tagId, source.frameIndex);
-    else this.showHex({ offset: source.span.byteOffset, bitOffset: 0, bitLength: source.span.bitLength, label: `MP3 来源 Tag ${source.tagId} 帧 ${source.frameIndex}` });
+    else this.showHex({ offset: source.span.byteOffset, bitOffset: 0, bitLength: source.span.bitLength, label: t('MP3 来源 Tag {tagId} 帧 {frameIndex}', { tagId: source.tagId, frameIndex: source.frameIndex }) });
   }
   continueAVCContext(): void {
     const progress = avcReplayProgress(this.state.detail);
@@ -939,7 +940,7 @@ export class Controller {
     } catch { this.update({ hexError: 'invalid_argument' }); return; }
     this.requestHex(selection.offset, selection);
   }
-  jumpHex(offset: string): void { this.showHex({ offset, bitOffset: 0, bitLength: null, label: '指定位置' }); }
+  jumpHex(offset: string): void { this.showHex({ offset, bitOffset: 0, bitLength: null, label: t('指定位置') }); }
   pageHex(direction: -1 | 1): void {
     const window = this.state.hex;
     if (!window || this.disposed || !this.ready()) return;
@@ -1146,7 +1147,7 @@ export class Controller {
   locateAVCSearchRow(row: AVCSearchRow, destination: 'tag' | 'hex'): void {
     if (this.state.avcSearchState !== 'ready' || !this.state.avcSearchPage?.rows.includes(row) || !this.ready()) return;
     if (destination === 'tag') this.jumpTag(row.tagId);
-    else if (row.span) this.showHex({ offset: row.span.byteOffset, bitOffset: row.span.bitOffset, bitLength: row.span.bitLength, label: `H.264 Tag ${row.tagId} 证据` });
+    else if (row.span) this.showHex({ offset: row.span.byteOffset, bitOffset: row.span.bitOffset, bitLength: row.span.bitLength, label: t('H.264 Tag {tagId} 证据', { tagId: row.tagId }) });
   }
   setTimeSearchOptions(options: Partial<Pick<ViewState, 'timeSearchFilter' | 'timeSearchGapThreshold'>>): void {
     if (this.disposed || this.state.timeSearchRunning || !this.ready()) return;
@@ -1366,7 +1367,7 @@ export class Controller {
       return;
     }
     const span = destination === 'sps' ? row.spsSpan : destination === 'evidence' ? row.evidenceSpan : row.span;
-    if (span) this.showHex(selectionFromSpan(span, `编解码器证据 ${codecRowID(row)} ${destination}`));
+    if (span) this.showHex(selectionFromSpan(span, t('编解码器证据 {value} {destination}', { value: codecRowID(row), destination })));
   }
   startSummary(): void {
     if (this.disposed || (this.state.summaryRunning || this.state.avcSearchRunning || this.state.codecSearchRunning || this.state.timeSearchRunning) || !this.ready() || this.refreshStatus || this.pollFailed) return;
@@ -1528,7 +1529,7 @@ export class Controller {
   locateSummaryEvent(event: SummaryEvent, target: 'tag' | 'hex'): void {
     if (this.state.summaryState !== 'ready' || !this.state.summaryPage?.events.includes(event) || !this.ready()) return;
     if (target === 'tag') { if (event.tagId !== null) this.jumpTag(event.tagId, summaryMP3Frame(event)); }
-    else this.showHex({ offset: event.offset, bitOffset: event.bitOffset, bitLength: null, label: `媒体概览 · ${event.title}` });
+    else this.showHex({ offset: event.offset, bitOffset: event.bitOffset, bitLength: null, label: t('媒体概览 · {title}', { title: event.title }) });
   }
   private clearCurves(): void {
     this.curveVersion++;
@@ -1602,7 +1603,7 @@ export class Controller {
     const point = this.state.curvePage?.points.find(item => item.index === index), selected = this.state.selectedTag;
     if (!point || !selected || curveTag(point, this.state.curveMetric) !== selected.id) return;
     this.update({ curveSelectedIndex: index });
-    this.showHex({ offset: selected.offset, bitOffset: 0, bitLength: (11 + selected.availableDataSize) * 8, label: `媒体曲线 · Tag ${selected.id}` });
+    this.showHex({ offset: selected.offset, bitOffset: 0, bitLength: (11 + selected.availableDataSize) * 8, label: t('媒体曲线 · Tag {id}', { id: selected.id }) });
   }
   dispose(): void {
     this.disposed = true;
