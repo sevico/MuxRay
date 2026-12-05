@@ -1,8 +1,10 @@
-# Windows 发行包
+# 桌面发行包
+
+## Windows x64
 
 `candidate.py` 将生产构建、第三方通知采集、便携 ZIP、构建信息和 SHA-256 校验文件串成一条命令。默认生成候选格式，正式包使用 `--release-package`。两种格式都只生成本地附件。
 
-## 准备与运行
+### 准备与运行
 
 需要 Windows x64、Git、PowerShell、Python 3.11+、仓库指定的 Go 工具链、Node.js 24 和 Wails CLI（当前为 `v2.14.0`）。先安装锁定的前端依赖：
 
@@ -37,7 +39,7 @@ python -B tools/release/candidate.py verify --assets .cache/release-0.2.0-dev-ru
 
 其余 `build.log`、`license-audit/`、中间 EXE 和校验收据是本地证据，可能包含机器路径，**不要将整个输出目录上传**。公开附件使用固定白名单；ZIP 会在临时目录实际解压，并逐项核对大小、SHA-256、许可副本及清单引用。
 
-## 许可证采集边界
+### 许可证采集边界
 
 每次从刚构建的 EXE 执行 `go version -m`，核对 Windows 生产 tag、Go 版本和实际链接模块；重新生成当前 production Go 包图和前端 bundle 模块图。前端 chunk 完整字节必须存在于该 EXE 中，库存记录该 EXE 的 SHA-256，不能把仓库中另一份候选清单当作当前许可证据。
 
@@ -47,7 +49,7 @@ python -B tools/release/candidate.py verify --assets .cache/release-0.2.0-dev-ru
 
 `license-inventory.json` 是逐文件可核验的归属证据；合并通知必须覆盖每份原文。采集脚本拒绝 `python -O`，入口会清除 `PYTHONOPTIMIZE`，不允许跳过这些核对。
 
-## 验证与发布流程
+### 验证与发布流程
 
 ```powershell
 python -B -m unittest discover -s tools/release -p 'test_*.py' -v
@@ -62,3 +64,25 @@ GitHub Actions 的 **Release candidate** 工作流只支持手动启动，输入
 权限为 `contents: read`。下载后可运行 `verify` 复核。
 
 正式发行前，发行者应将该 SHA 的 CI、安全扫描及**这个 EXE SHA-256** 的原生验收分别核对，审核版本说明和许可，再显式决定发布。不要把“candidate 构建成功”改写成“全部门禁通过”，也不要用新附件覆盖已发布版本。
+
+## Linux 和 macOS 候选包
+
+在 **Release candidate** 工作流中将 `platforms` 设为 `linux-macos`，输入版本和源码的完整提交 SHA。工作流在原生 runner 构建三个 ZIP，核对实际二进制的第三方许可和 SHA-256。产物保存在该运行的 **Artifacts** 下，保留 14 天。
+
+| 目标 | ZIP 内容 | 运行条件 |
+| --- | --- | --- |
+| `linux-x64` | `MuxRay` 便携程序 | Ubuntu 24.04 x64，安装 `libgtk-3-0t64` 和 `libwebkit2gtk-4.1-0` |
+| `macos-arm64` | `MuxRay.app` | Apple Silicon，构建使用 macOS 15 |
+| `macos-x64` | `MuxRay.app` | Intel，构建使用 macOS 15 |
+
+macOS 候选包使用临时签名（ad hoc），仅供测试。面向普通用户分发还需要 Developer ID 签名和 Apple 公证。
+
+本机构建需要与目标匹配的系统及 CPU、Go、Node.js 24、Python 3.11+ 和 Wails CLI v2.14.0。Linux 还需安装 `build-essential`、`pkg-config`、`libgtk-3-dev` 和 `libwebkit2gtk-4.1-dev`，macOS 需要 Xcode 命令行工具。构建 Apple Silicon 包时，先提交源码改动，再在仓库根目录运行以下命令。
+
+```bash
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.14.0
+python3 -B tools/release/unix_candidate.py build --target macos-arm64 --version 0.2.1-dev \
+  --commit "$(git rev-parse HEAD)" --output .cache/candidate-macos-arm64
+python3 -B tools/release/unix_candidate.py verify --target macos-arm64 \
+  --assets .cache/candidate-macos-arm64/assets
+```
