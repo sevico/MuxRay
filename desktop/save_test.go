@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/sevico/muxray/internal/desktop"
 )
@@ -156,13 +157,17 @@ func TestSavePendingBlocksDialogsAndSurvivesSourceClose(t *testing.T) {
 	}
 }
 
-func TestSaveShutdownBeforeCommitLeavesDestination(t *testing.T) {
+func TestSaveShutdownBeforeWriteLeavesDestination(t *testing.T) {
 	h, request, dir := saveTestHost(t)
 	path := filepath.Join(dir, "prior.json")
 	if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	h.native.saveDialog = func(context.Context, string) (string, error) { h.beforeClose(context.Background()); return path, nil }
+	h.native.writeSnapshot = func(string, []byte, snapshotSource, func(func() error) error) error {
+		t.Fatal("shutdown allowed a new snapshot writer")
+		return nil
+	}
 	result := h.native.SaveSnapshot(request)
 	if result.Error == nil || result.Error.Code != "shutting_down" || result.FileName != "" {
 		t.Fatalf("shutdown %+v", result)
@@ -172,6 +177,79 @@ func TestSaveShutdownBeforeCommitLeavesDestination(t *testing.T) {
 		t.Fatal("shutdown replaced destination")
 	}
 	assertNoSnapshotTemps(t, dir)
+}
+
+func TestShutdownWaitsForSnapshotCleanup(t *testing.T) {
+	h, request, dir := saveTestHost(t)
+	path := filepath.Join(dir, "prior.json")
+	if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h.native.saveDialog = func(context.Context, string) (string, error) { return path, nil }
+	beforeCommit := make(chan struct{})
+	release, allowCommit := context.WithCancel(context.Background())
+	h.native.writeSnapshot = func(path string, data []byte, source snapshotSource, commit func(func() error) error) error {
+		return writeSnapshotFile(path, data, source, func(action func() error) error {
+			close(beforeCommit)
+			<-release.Done()
+			return commit(action)
+		})
+	}
+	var result SaveResponse
+	saveDone := make(chan struct{})
+	go func() {
+		defer close(saveDone)
+		result = h.native.SaveSnapshot(request)
+	}()
+	t.Cleanup(func() {
+		allowCommit()
+		select {
+		case <-saveDone:
+		case <-time.After(time.Second):
+			t.Error("snapshot writer did not finish")
+		}
+	})
+	select {
+	case <-beforeCommit:
+	case <-time.After(time.Second):
+		t.Fatal("snapshot writer did not reach the commit")
+	}
+	dialogCtx := h.native.ctx
+	stopped := make(chan struct{})
+	go func() {
+		h.shutdown(context.Background())
+		close(stopped)
+	}()
+	select {
+	case <-dialogCtx.Done():
+	case <-time.After(time.Second):
+		t.Fatal("shutdown did not cancel the desktop context")
+	}
+	select {
+	case <-stopped:
+		t.Fatal("shutdown returned before the snapshot writer could remove its temporary file")
+	case <-time.After(20 * time.Millisecond):
+	}
+
+	allowCommit()
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("shutdown did not finish after the snapshot writer was released")
+	}
+	assertNoSnapshotTemps(t, dir)
+	select {
+	case <-saveDone:
+	case <-time.After(time.Second):
+		t.Fatal("snapshot did not return a result")
+	}
+	if result.Error == nil || result.Error.Code != "shutting_down" {
+		t.Fatalf("unexpected save result: %+v", result)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "original" {
+		t.Fatalf("shutdown did not preserve the destination: %q, %v", data, err)
+	}
 }
 
 func TestSaveCaptureFailureDoesNotOpenDialog(t *testing.T) {
