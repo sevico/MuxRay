@@ -17,6 +17,12 @@ CONFIG = json.loads((OUT / "audit-environment.json").read_text(encoding="utf-8-s
 REPO = Path(CONFIG["repoRoot"])
 GOROOT = Path(CONFIG["goRoot"])
 GO_VERSION = CONFIG["goVersion"]
+GOOS = CONFIG.get("goOS", "windows")
+GOARCH = CONFIG.get("goArch", "amd64")
+BUILD_TAGS = CONFIG.get("buildTags", ["desktop", "wv2runtime.error", "production"])
+WINDOWS = GOOS == "windows"
+TARGET = {"windows": "Windows", "linux": "Linux", "darwin": "macOS"}[GOOS] + " " + GOARCH
+OFFSET_KEY = "fullPayloadOffsetInAuditedEXE" if WINDOWS else "fullPayloadOffsetInAuditedBinary"
 MODCACHE = Path(CONFIG["modCache"])
 FRONTEND = REPO / "desktop/frontend"
 LICENSES = OUT / "licenses"
@@ -100,19 +106,23 @@ for mod in sorted(modules, key=lambda m: m["Path"]):
 
 module_index = {m["Path"]: m for m in modules}
 wails_module = module_index["github.com/wailsapp/wails/v2"]
-webview_module = module_index["github.com/wailsapp/go-webview2"]
 wails = Path(wails_module["Dir"])
-webview = Path(webview_module["Dir"])
-assert wails_module["Version"] == "v2.14.0" and webview_module["Version"] == "v1.0.22", "Review vendored notice policy after upgrading Wails/WebView2"
+assert wails_module["Version"] == "v2.14.0", "Review vendored notice policy after upgrading Wails"
 assert GO_VERSION == "go1.27.4", "Review standard-library source notices after upgrading the Go toolchain"
-children = [
-    ("wails-winc", "Wails vendored winc", "MIT", wails / "internal/frontend/desktop/windows/winc/LICENSE", "Windows window/control integration"),
-    ("wails-file-dialog", "Wails vendored go-common-file-dialog", "MIT", wails / "internal/go-common-file-dialog/LICENSE", "Default Windows native file dialog"),
-    ("wails-typescriptify", "Wails vendored typescriptify", "Apache-2.0", wails / "internal/typescriptify/LICENSE.txt", "Present in production Go package graph"),
-    ("go-webview2-loader", "Go WebView2 loader / OpenWebView2Loader port", "ISC", webview / "webviewloader/LICENSE", "Default !native_webview2loader Go implementation"),
-]
-for key, name, lic, path, basis in children:
-    component(key, name, wails_module["Version"] if key.startswith("wails-") else webview_module["Version"], lic, {"kind": "vendored-go-subcomponent", "reason": basis}, [path])
+if WINDOWS:
+    webview_module = module_index["github.com/wailsapp/go-webview2"]
+    webview = Path(webview_module["Dir"])
+    assert webview_module["Version"] == "v1.0.22", "Review vendored notice policy after upgrading WebView2"
+    for key, name, path, basis in [
+        ("wails-winc", "Wails vendored winc", wails / "internal/frontend/desktop/windows/winc/LICENSE", "Windows window/control integration"),
+        ("wails-file-dialog", "Wails vendored go-common-file-dialog", wails / "internal/go-common-file-dialog/LICENSE", "Default Windows native file dialog"),
+    ]:
+        component(key, name, wails_module["Version"], "MIT", {"kind": "vendored-go-subcomponent", "reason": basis}, [path])
+component("wails-typescriptify", "Wails vendored typescriptify", wails_module["Version"], "Apache-2.0",
+          {"kind": "vendored-go-subcomponent", "reason": "Present in production Go package graph"}, [wails / "internal/typescriptify/LICENSE.txt"])
+if WINDOWS:
+    component("go-webview2-loader", "Go WebView2 loader / OpenWebView2Loader port", webview_module["Version"], "ISC",
+              {"kind": "vendored-go-subcomponent", "reason": "Default !native_webview2loader Go implementation"}, [webview / "webviewloader/LICENSE"])
 
 def block_comment(path):
     lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
@@ -120,10 +130,12 @@ def block_comment(path):
     end = next(i for i in range(start + 1, len(lines)) if lines[i].strip() == "*/")
     return start + 2, end
 
-for key, name, path, origin in [
+source_notices = [
     ("wails-ringqueue", "ringqueue by Erik Dubbelboer, vendored in Wails", wails / "pkg/assetserver/ringqueue.go", "https://github.com/erikdubbelboer/ringqueue"),
-    ("go-webview2-guid", "go-ole adapted GUID code in go-webview2", webview / "pkg/edge/guid.go", "https://github.com/go-ole/go-ole"),
-]:
+]
+if WINDOWS:
+    source_notices.append(("go-webview2-guid", "go-ole adapted GUID code in go-webview2", webview / "pkg/edge/guid.go", "https://github.com/go-ole/go-ole"))
+for key, name, path, origin in source_notices:
     component(key, name, "vendored in pinned module", "MIT", {"kind": "source-header-notice"}, [(path, block_comment(path))], origin)
 
 runtime_root = wails / "internal/frontend/runtime"
@@ -140,8 +152,8 @@ for chunk in bundle_modules:
     asset = FRONTEND / "dist" / chunk["fileName"]
     payload = asset.read_bytes()
     offset = binary_bytes.find(payload)
-    assert offset >= 0, "Audited frontend chunk is not embedded in the audited EXE"
-    frontend_assets.append({"file": "frontend/dist/" + chunk["fileName"], "sha256": digest(payload), "bytes": len(payload), "fullPayloadOffsetInAuditedEXE": offset})
+    assert offset >= 0, "Audited frontend chunk is not embedded in the audited executable"
+    frontend_assets.append({"file": "frontend/dist/" + chunk["fileName"], "sha256": digest(payload), "bytes": len(payload), OFFSET_KEY: offset})
 rendered = [m for chunk in bundle_modules for m in chunk["modules"] if m["renderedLength"] > 0]
 packages = sorted(set(re.search(r"/node_modules/((?:@[^/]+/)?[^/]+)", m["id"]).group(1) for m in rendered if "/node_modules/" in m["id"]))
 # New rendered packages require a deliberate notice policy review.
@@ -196,36 +208,40 @@ for name, key in [("nistec/p256_ordinv.go", "go-fiat-nistec"), ("edwards25519/sc
               {"kind": "standard-library-source-notice"}, [(path, (start + 1, end + 1))], "https://github.com/mit-plv/fiat-crypto")
 
 # Unicode table attribution policy was reviewed for this exact dependency.
-assert module_index["github.com/rivo/uniseg"]["Version"] == "v0.4.7", "Review Unicode generated-data version after upgrading uniseg"
-unicode_path = OUT / "Unicode-LICENSE.txt"
 missing = []
-if unicode_path.exists():
+if WINDOWS or "github.com/rivo/uniseg" in module_index:
+    assert module_index["github.com/rivo/uniseg"]["Version"] == "v0.4.7", "Review Unicode generated-data version after upgrading uniseg"
+    unicode_path = OUT / "Unicode-LICENSE.txt"
+    assert unicode_path.is_file(), "Missing reviewed Unicode license text"
     component("unicode-data", "Unicode data used by uniseg generated tables", "Unicode 15.0.0 data; supplied Unicode license text", "Unicode license (see full supplied text)",
               {"kind": "generated-data-notice", "sourceHeaders": [relative_origin(Path(module_index["github.com/rivo/uniseg"]["Dir"]) / name) for name in ["graphemeproperties.go", "wordproperties.go", "sentenceproperties.go", "lineproperties.go", "emojipresentation.go", "eastasianwidth.go"]]},
               [unicode_path], "https://www.unicode.org/license.txt")
-else:
-    raise ValueError("Missing reviewed Unicode license text")
 
 native = []
-for label, path in [("Microsoft WebView2 native loader x64 (not selected)", webview / "webviewloader/x64/WebView2Loader.dll"),
-                    ("Microsoft WebView2 bootstrapper (not used by error strategy)", wails / "internal/webview2runtime/MicrosoftEdgeWebview2Setup.exe")]:
-    payload = path.read_bytes()
-    native.append({"name": label, "sourceFile": relative_origin(path), "bytes": len(payload), "sha256": digest(payload), "fullPayloadOffsetInAuditedEXE": binary_bytes.find(payload)})
+if WINDOWS:
+    for label, path in [("Microsoft WebView2 native loader x64 (not selected)", webview / "webviewloader/x64/WebView2Loader.dll"),
+                        ("Microsoft WebView2 bootstrapper (not used by error strategy)", wails / "internal/webview2runtime/MicrosoftEdgeWebview2Setup.exe")]:
+        payload = path.read_bytes()
+        native.append({"name": label, "sourceFile": relative_origin(path), "bytes": len(payload), "sha256": digest(payload), "fullPayloadOffsetInAuditedEXE": binary_bytes.find(payload)})
 assert all(r["fullPayloadOffsetInAuditedEXE"] == -1 for r in native)
 
 findings = [{"component": "Wails embedded JS runtime", "kind": "license-metadata-discrepancy", "details": records[next(i for i, r in enumerate(records) if r['id'] == 'wails-js-runtime')]["notes"][0]}]
-manifest = {"schemaVersion": 1, "scope": "Windows amd64 default production executable and embedded frontend; license evidence inventory, not a legal clearance opinion",
+system_notices = (["Microsoft WebView2 Runtime (preinstalled prerequisite, not redistributed)", "Microsoft WebView2 native loader DLL (native_webview2loader tag absent)", "Microsoft WebView2 bootstrapper (wv2runtime.error strategy; complete payload absent)"] if WINDOWS else
+                  ["System GTK 3 and WebKitGTK 4.1 libraries are runtime dependencies on Linux." if GOOS == "linux" else "AppKit and WebKit are provided by macOS."])
+manifest = {"schemaVersion": 1, "scope": f"{TARGET} default production executable and embedded frontend; license evidence inventory, not a legal clearance opinion",
             "auditStatus": CONFIG["state"],
-            "auditedBinary": {"file": "MuxRay.exe", "sha256": digest(binary_bytes), "bytes": len(binary_bytes), "goVersion": GO_VERSION, "buildTags": ["desktop", "wv2runtime.error", "production"]},
+            "auditedBinary": {"file": binary.name, "sha256": digest(binary_bytes), "bytes": len(binary_bytes), "goVersion": GO_VERSION, "buildTags": BUILD_TAGS},
             "inputs": [{"file": relative_origin(REPO / f), "sha256": digest((REPO / f).read_bytes())} for f in ["go.mod", "desktop/go.mod", "desktop/go.sum", "desktop/frontend/package.json", "desktop/frontend/package-lock.json"]],
             "components": records, "frontendAssets": frontend_assets, "nativeExclusions": native,
-            "excludedNotBundled": ["Project-owned MuxRay modules (covered by project LICENSE separately)", "Microsoft WebView2 Runtime (preinstalled prerequisite, not redistributed)", "Microsoft WebView2 native loader DLL (native_webview2loader tag absent)", "Microsoft WebView2 bootstrapper (wv2runtime.error strategy; complete payload absent)", "loose-envify and js-tokens (installed dependency tree but absent from rendered frontend module graph)", "TypeScript compiler/types, Vite CLI/dev-server, esbuild, Rollup and other build/test tooling (not redistributed as packages)", "Wails development Svelte/IPC overlay (production assets selected)"],
+            "excludedNotBundled": ["Project-owned MuxRay modules (covered by project LICENSE separately)", *system_notices, "loose-envify and js-tokens (installed dependency tree but absent from rendered frontend module graph)", "TypeScript compiler/types, Vite CLI/dev-server, esbuild, Rollup and other build/test tooling (not redistributed as packages)", "Wails development Svelte/IPC overlay (production assets selected)"],
             "missingLicenseTexts": missing, "findingsForPublisherReview": findings,
             "finalBuildRecheck": "This inventory is bound to auditedBinary.sha256; regenerate it for every different executable."}
 (OUT / "license-inventory.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 (OUT / "local-source-files.json").write_text(json.dumps(local_sources, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-notice = ["THIRD-PARTY NOTICES FOR MUXRAY WINDOWS DESKTOP", "", "This file preserves notices for third-party components selected for the Windows amd64 default production executable and its embedded frontend. MuxRay's own license is supplied separately.", "", "Microsoft WebView2 Runtime is a separately installed prerequisite; this package does not redistribute that runtime, its native loader DLL, or its bootstrapper. The default Go WebView2 loader is attributed below.", "", "Component and version selection is documented in license-inventory.json. These notices are an evidence-based attribution inventory, not a legal clearance or warranty.", ""]
+platform_notice = ("Microsoft WebView2 Runtime is a separately installed prerequisite; this package does not redistribute that runtime, its native loader DLL, or its bootstrapper. The default Go WebView2 loader is attributed below." if WINDOWS else system_notices[0])
+notice_platform = "WINDOWS" if WINDOWS else TARGET.upper()
+notice = [f"THIRD-PARTY NOTICES FOR MUXRAY {notice_platform} DESKTOP", "", f"This file preserves notices for third-party components selected for the {TARGET} default production executable and its embedded frontend. MuxRay's own license is supplied separately.", "", platform_notice, "", "Component and version selection is documented in license-inventory.json. These notices are an evidence-based attribution inventory, not a legal clearance or warranty.", ""]
 for r in records:
     notice += ["=" * 78, r["name"] + " — " + r["version"], "Observed license: " + r["licenseDeclaredOrObserved"]]
     if r["sourceURL"]:

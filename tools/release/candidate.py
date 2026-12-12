@@ -98,17 +98,19 @@ def public_text(path):
     return text
 
 
-def binary_metadata(raw):
+def binary_metadata(raw, *, goos='windows', goarch='amd64', tags=TAGS):
     first = raw.splitlines()[0]
     go_version = first.rsplit(': ', 1)[-1]
     require(re.fullmatch(r'go\d+\.\d+(?:\.\d+)?', go_version), 'Unrecognized Go version.')
     settings = dict(re.findall(r'^\s*build\s+([^=\s]+)=(.*)$', raw, re.M))
-    require(settings.get('GOOS') == 'windows' and settings.get('GOARCH') == 'amd64', 'Expected Windows amd64 executable.')
-    require(settings.get('-buildmode') == 'exe' and settings.get('-trimpath') == 'true', 'Expected trimmed production executable.')
-    require(settings.get('-tags', '').split(',') == TAGS, 'Unexpected build tags (overlay or prototype builds are unsupported).')
+    require(settings.get('GOOS') == goos and settings.get('GOARCH') == goarch, f'Expected {goos} {goarch} executable.')
+    modes = ('exe', 'pie') if goos == 'darwin' else ('exe',)
+    require(settings.get('-buildmode') in modes and settings.get('-trimpath') == 'true', 'Expected trimmed production executable.')
+    actual_tags = settings.get('-tags', '').split(',')
+    require(sorted(actual_tags) == sorted(tags), f'Unexpected build tags {actual_tags!r}. Expected {tags!r}.')
     require(re.search(r'^\s*path\s+github.com/sevico/muxray/desktop$', raw, re.M), 'Wrong application module.')
     deps = dict(re.findall(r'^\s*dep\s+(\S+)\s+(\S+)', raw, re.M))
-    return {'goVersion': go_version, 'dependencies': deps, 'buildTags': TAGS}
+    return {'goVersion': go_version, 'dependencies': deps, 'buildTags': tags}
 
 
 def validate_audit(audit, exe, metadata, repo=None):
@@ -118,13 +120,14 @@ def validate_audit(audit, exe, metadata, repo=None):
     binary = inventory['auditedBinary']
     require(binary['sha256'] == sha(exe) and binary['bytes'] == exe.stat().st_size,
             'License inventory belongs to a different executable.')
-    require(binary['goVersion'] == metadata['goVersion'] and binary['buildTags'] == TAGS, 'License build identity mismatch.')
+    require(binary['goVersion'] == metadata['goVersion'] and binary['buildTags'] == metadata.get('buildTags', TAGS),
+            'License build identity mismatch.')
     require(inventory.get('missingLicenseTexts') == [], 'License collection is incomplete.')
     components = inventory['components']
     require(components and len({c['id'] for c in components}) == len(components), 'Missing or duplicate license components.')
     linked = {k: v for k, v in metadata['dependencies'].items() if k not in PROJECT_MODULES}
     attributed = {c['name']: c['version'] for c in components if c['inclusionBasis']['kind'] == 'production-go-module'}
-    require(linked == attributed, 'Go module coverage differs from the actual EXE.')
+    require(linked == attributed, 'Go module coverage differs from the actual executable.')
     inputs = inventory['inputs']
     require(len(inputs) == len(INPUTS) and {i['file'] for i in inputs} == {'REPO/' + n for n in INPUTS},
             'License input manifest is incomplete.')
@@ -155,10 +158,11 @@ def collect_audit(repo, exe, audit, raw, metadata, env):
     write_json(audit / 'audit-environment.json', {
         'repoRoot': str(repo), 'goRoot': goenv['GOROOT'], 'modCache': goenv['GOMODCACHE'],
         'goVersion': metadata['goVersion'], 'binaryPath': str(exe),
+        'goOS': env['GOOS'], 'goArch': env['GOARCH'], 'buildTags': metadata['buildTags'],
         'state': 'Candidate inventory bound to the recorded executable SHA-256; publisher review required.',
     })
     (audit / 'go-production-binary-metadata.txt').write_text(raw, encoding='utf-8')
-    graph = run(['go', 'list', '-deps', '-json', '-tags', ','.join(TAGS), '.'], repo / 'desktop', env)
+    graph = run(['go', 'list', '-deps', '-json', '-tags', ','.join(metadata['buildTags']), '.'], repo / 'desktop', env)
     decoder, position, packages = json.JSONDecoder(), 0, []
     while position < len(graph):
         if graph[position].isspace():
