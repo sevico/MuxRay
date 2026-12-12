@@ -48,7 +48,7 @@ def avc_ui(oracle):
                    {'depth': 1, 'role': 'push button', 'name': f'从 H.264 检索跳转 Tag {row["tagId"]}', 'text': str(row['tagId'])},
                    {'depth': 1, 'role': 'table cell', 'name': '', 'text': str(row['dts'])},
                    {'depth': 1, 'role': 'table cell', 'name': '', 'text': RELATIONS[row['declarationRelation']]},
-                   {'depth': 2, 'role': 'paragraph', 'name': '', 'text': 'IDR：' + row['observedIDR']},
+                   {'depth': 2, 'role': 'paragraph', 'name': '', 'text': {'yes': 'IDR · 是', 'no': 'IDR · 否', 'unknown': 'IDR · 未知'}[row['observedIDR']]},
                    {'depth': 1, 'role': 'push button', 'name': f'定位 H.264 Tag {row["tagId"]} 证据',
                     'description': f'{span["byteOffset"]} : {span["bitOffset"]} · {span["bitLength"]} bit', 'text': ''}])
     return ui, status
@@ -91,9 +91,10 @@ class NativeHistoryTests(unittest.TestCase):
         oracle = avc_headers(source)
         ui, status = avc_ui(oracle)
         self.assertEqual(verify_avc_page(ui, status, oracle, 'mismatches')['rows'], 1)
-        for mode in ('idr', 'relation', 'span', 'tag', 'count', 'budget', 'scanned', 'end', 'filter', 'duplicate'):
+        for mode in ('idr', 'dts', 'relation', 'span', 'tag', 'count', 'budget', 'scanned', 'end', 'filter', 'duplicate'):
             actual, text, filter_name = copy.deepcopy(ui), status, 'mismatches'
-            if mode == 'idr': actual[5]['text'] = 'IDR：no'
+            if mode == 'idr': actual[5]['text'] = 'IDR · 否'
+            elif mode == 'dts': actual[3]['text'] = '41'
             elif mode == 'relation': actual[4]['text'] = RELATIONS['keyframe_with_idr']
             elif mode == 'span': actual[6]['description'] = '0 : 0 · 4 bit'
             elif mode == 'tag': actual[2]['name'] = '从 H.264 检索跳转 Tag 0'
