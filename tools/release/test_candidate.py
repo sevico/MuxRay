@@ -22,7 +22,7 @@ RAW = '''app.exe: go1.27.2
 '''
 
 
-class CandidateTest(unittest.TestCase):
+class CandidateFixture(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -60,6 +60,8 @@ class CandidateTest(unittest.TestCase):
     def save_inventory(self):
         c.write_json(self.audit / 'license-inventory.json', self.inventory)
 
+
+class CandidateTest(CandidateFixture):
     def package(self, *, status='candidate'):
         with patch.object(c, 'check_source'):
             return c.package(self.repo, '1.2.3', COMMIT, self.exe, self.audit, self.notes, self.output, self.metadata,
