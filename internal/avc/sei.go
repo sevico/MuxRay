@@ -118,8 +118,12 @@ func parseSEI(source io.ReaderAt, span cursor.Span, header NALHeader, options Op
 			}
 			break
 		}
-		if uint32(len(r.Messages)) >= MaxSEIMessagesPerNAL || budget.seiMessages >= MaxSEIMessagesPerParse {
+		if uint32(len(r.Messages)) >= MaxSEIMessagesPerNAL {
 			p.fail(CodeSEIMessageLimit, "SEI message count exceeds the per-NAL or cumulative limit", uint64(MaxSEIMessagesPerNAL), uint64(len(r.Messages)+1))
+			break
+		}
+		if budget.seiMessages >= MaxSEIMessagesPerParse {
+			p.fail(CodeSEIMessageLimit, "cumulative SEI message limit reached", uint64(MaxSEIMessagesPerParse), uint64(budget.seiMessages)+1)
 			break
 		}
 		m := SEIMessage{Index: uint32(len(r.Messages)), Kind: "unknown"}
@@ -298,7 +302,8 @@ func readSEIRBSP(source io.ReaderAt, nal cursor.Span, options Options, budget *p
 	data := rbspData{end: end, valid: true}
 	data.view.EBSPSpan = cursor.Span{ByteOffset: start}
 	length := min(end-start, uint64(MaxSEINALBytes), uint64(MaxSEIBytesPerParse-budget.seiBytesRead))
-	if budget.seiMessages >= MaxSEIMessagesPerParse {
+	messageLimit := budget.seiMessages >= MaxSEIMessagesPerParse
+	if messageLimit {
 		length = 0
 	}
 	input := make([]byte, int(length))
@@ -324,11 +329,16 @@ func readSEIRBSP(source io.ReaderAt, nal cursor.Span, options Options, budget *p
 		offset += amount
 	}
 	if length != end-start {
-		code, message := CodeSEIByteLimit, "SEI source bytes exceed the per-NAL or cumulative read limit"
-		if budget.seiMessages >= MaxSEIMessagesPerParse {
-			code, message = CodeSEIMessageLimit, "cumulative SEI message limit reached"
+		diagnostic := Diagnostic{
+			Code: CodeSEIByteLimit, Severity: SeverityError, Offset: start + length,
+			Message: "SEI source bytes exceed the per-NAL or cumulative read limit", RecoveryOffset: number(end),
 		}
-		diagnostics.add(Diagnostic{Code: code, Severity: SeverityError, Offset: start + length, Message: message, RecoveryOffset: number(end)})
+		if messageLimit {
+			diagnostic.Code, diagnostic.Message = CodeSEIMessageLimit, "cumulative SEI message limit reached"
+			// No payload was read, so there is no observed message count in this NAL.
+			diagnostic.Expected = number(uint64(MaxSEIMessagesPerParse))
+		}
+		diagnostics.add(diagnostic)
 		data.valid = false
 	}
 	zeros := 0

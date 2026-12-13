@@ -7,6 +7,10 @@ func systemLanguage() Language {
 	if err != nil {
 		return ""
 	}
+	return preferredLanguage(languages)
+}
+
+func preferredLanguage(languages []string) Language {
 	for _, value := range languages {
 		if language := supported(value); language != "" {
 			return language

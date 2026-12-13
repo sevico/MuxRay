@@ -37,7 +37,8 @@ MuxRay 帮助音视频开发者检查 FLV 封装、时间戳和编解码器信�
 桌面包不含 CLI；命令行工具可按[构建说明](docs/cli-guide.md#构建与运行)从源码生成。
 Linux 桌面可按[开发文档](desktop/README.md#linux-构建)构建，本次发行不提供 Linux 或 macOS 桌面包。
 
-当前源码构建的桌面版支持在启动时选择英文或简体中文。 [界面语言](docs/preview-guide.md#界面语言)
+自 v0.2.1 起，MuxRay 启动时按 Windows 语言偏好选择简体中文或英文。
+也可通过 `MUXRAY_LANG` 指定[界面语言](docs/preview-guide.md#界面语言)。
 
 ## 使用说明
 
@@ -70,7 +71,7 @@ go run ./cmd/muxray summary --schema-version 3 --pretty sample.flv
 | [架构决策](docs/decisions/README.md) | 解析、索引、读取与桌面交互设计 |
 | [开发工具](tools/README.md) | 样本校验、测量与回归工具 |
 | [发行包工具](tools/release/README.md) | 构建身份、许可证与校验和核验 |
-| [发行说明](docs/releases/v0.2.0.md) | v0.2.0 的变更和运行要求 |
+| [发行说明](docs/releases/v0.2.1.md) | v0.2.1 的变更和运行要求 |
 
 欢迎通过 [Issues](https://github.com/sevico/MuxRay/issues) 提交建议或反馈。
 问题报告请附版本、系统环境及复现步骤；涉及媒体文件时，优先提供可公开分享的最小样本。

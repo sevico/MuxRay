@@ -6,18 +6,21 @@ MuxRay 用于只读检查本地 FLV 文件，把观察项定位到 Tag、字段�
 
 ## 界面语言
 
-桌面版启动时支持简体中文和英文。`MUXRAY_LANG` 可指定 `zh-CN` 或 `en-US`，
-修改后从带有新变量的环境重新启动即可。Windows 也可以在用户环境变量中设置它。
+自 v0.2.1 起，桌面版启动时支持简体中文和英文。打开文件和导出 JSON 的对话框标题也会
+跟随界面语言。要切换语言，请退出 MuxRay，设置 `MUXRAY_LANG` 后从同一环境重新启动。
 
 没有有效的覆盖值时，Windows 采用当前用户首选列表中支持的界面语言。Linux 根据
 第一个非空的 `LC_ALL`、`LC_MESSAGES` 或 `LANG` 判断。未识别到支持的语言时使用简体中文。
 
-在 PowerShell 中可以用以下方式启动英文界面。
+例如，在解压目录打开 PowerShell，运行以下两行即可启动英文界面。
 
 ```powershell
 $env:MUXRAY_LANG = 'en-US'
 .\MuxRay.exe
 ```
+
+将 `en-US` 换成 `zh-CN` 可启动简体中文界面。上面的设置只影响当前 PowerShell
+及其启动的程序。要恢复自动选择，在新的 PowerShell 窗口中直接运行 `MuxRay.exe`。
 
 ## 开始一次分析
 

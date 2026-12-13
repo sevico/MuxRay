@@ -108,7 +108,7 @@ module_index = {m["Path"]: m for m in modules}
 wails_module = module_index["github.com/wailsapp/wails/v2"]
 wails = Path(wails_module["Dir"])
 assert wails_module["Version"] == "v2.14.0", "Review vendored notice policy after upgrading Wails"
-assert GO_VERSION == "go1.27.4", "Review standard-library source notices after upgrading the Go toolchain"
+assert GO_VERSION == "go1.27.5", "Review standard-library source notices after upgrading the Go toolchain"
 if WINDOWS:
     webview_module = module_index["github.com/wailsapp/go-webview2"]
     webview = Path(webview_module["Dir"])

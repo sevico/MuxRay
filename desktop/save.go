@@ -140,6 +140,18 @@ func (n *Native) SaveSnapshot(request SaveRequest) SaveResponse {
 	if !validSnapshotPath(path) {
 		return finish(saveFailure(request.RequestID, "invalid_argument", "Choose an absolute path with a .json extension."))
 	}
+	// A save dialog can depend on the desktop event loop. Join only the writer,
+	// which owns the temporary file, and register it before shutdown can wait.
+	n.mu.Lock()
+	if n.closing {
+		n.mu.Unlock()
+		return finish(saveFailure(request.RequestID, "shutting_down", "The application is shutting down."))
+	}
+	done := make(chan struct{})
+	n.cleanupDone = done
+	n.mu.Unlock()
+	defer close(done)
+
 	// Shutdown and committing the completed temporary file are serialized.
 	commit := func(action func() error) error {
 		n.mu.Lock()

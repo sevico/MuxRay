@@ -29,7 +29,7 @@ type Native struct {
 	mu            sync.Mutex
 	ctx           context.Context
 	dialogCancel  context.CancelFunc
-	openDone      chan struct{}
+	cleanupDone   chan struct{}
 	closing       bool
 	picking       bool
 	dialog        fileDialog
@@ -90,13 +90,13 @@ func (h *host) shutdown(context.Context) {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		h.native.mu.Lock()
-		openDone := h.native.openDone
+		cleanupDone := h.native.cleanupDone
 		h.native.mu.Unlock()
-		if openDone != nil {
+		if cleanupDone != nil {
 			select {
-			case <-openDone:
+			case <-cleanupDone:
 			case <-ctx.Done():
-				log.Print("MuxRay file picker cleanup timed out.")
+				log.Print("MuxRay native file operation cleanup timed out.")
 			}
 		}
 		if message := shutdownMessage(h.app.Shutdown(ctx)); message != "" {
@@ -219,7 +219,7 @@ func (n *Native) OpenFLV(requestID string) PickResponse {
 	n.opened = PickResponse{APIVersion: desktop.APIVersion, RequestID: requestID, Pending: true}
 	n.picking = true
 	done := make(chan struct{})
-	n.openDone = done
+	n.cleanupDone = done
 	ctx := n.ctx
 	n.mu.Unlock()
 	defer close(done)

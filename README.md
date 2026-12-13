@@ -41,8 +41,9 @@ Build the CLI separately from source. [CLI build instructions](docs/cli-guide.md
 The desktop release targets Windows x64. You can build the Linux desktop app from source.
 [Linux build instructions](desktop/README.md#linux-构建)
 
-Desktop builds from the current source can start in English or Simplified Chinese.
-[Interface language](docs/preview-guide.md#界面语言)
+Starting with v0.2.1, MuxRay uses the first supported language in your Windows language
+preferences. To choose English or Simplified Chinese for a session, set `MUXRAY_LANG` to
+`en-US` or `zh-CN` before launching the app. [Language settings](docs/releases/v0.2.1.md#english)
 
 ## Analysis scope
 
@@ -76,7 +77,7 @@ The desktop app is a separate Go module. [Desktop development guide](desktop/REA
 | [Architecture decisions](docs/decisions/README.md) | Parsing, indexing, file reads, and desktop interaction |
 | [Developer tools](tools/README.md) | Sample validation, measurements, and regression tools |
 | [Release tooling](tools/release/README.md) | Build identity, licensing, and checksum verification |
-| [Release notes](docs/releases/v0.2.0.md) | v0.2.0 changes and runtime requirements |
+| [Release notes](docs/releases/v0.2.1.md#english) | v0.2.1 changes and runtime requirements |
 
 For bug reports, include the MuxRay version, system environment, and steps to reproduce the issue.
 If a media file is involved, include the smallest sample you can share publicly.

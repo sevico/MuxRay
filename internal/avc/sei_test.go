@@ -186,6 +186,44 @@ func TestSEIBudgetsAndMaximumReadChunks(t *testing.T) {
 	}
 }
 
+func TestSEIMessageBudgetDiagnostics(t *testing.T) {
+	messages := make([][]byte, MaxSEIMessagesPerNAL+1)
+	for i := range messages {
+		messages[i] = seiMessageBytes(1, nil)
+	}
+	full := seiNAL(messages[:MaxSEIMessagesPerNAL]...)
+	almost := seiNAL(messages[:MaxSEIMessagesPerNAL-1]...)
+	for _, tc := range []struct {
+		name         string
+		nals         [][]byte
+		wantExpected uint64
+		wantActual   *uint64
+		wantMessages int
+	}{
+		{"per NAL", [][]byte{seiNAL(messages...)}, uint64(MaxSEIMessagesPerNAL), number(uint64(MaxSEIMessagesPerNAL) + 1), 64},
+		{"cumulative within a NAL", [][]byte{full, full, full, almost, seiNAL(messages[:2]...)}, uint64(MaxSEIMessagesPerParse), number(uint64(MaxSEIMessagesPerParse) + 1), 1},
+		{"cumulative before reading a NAL", [][]byte{full, full, full, full, seiNAL(messages[:1]...)}, uint64(MaxSEIMessagesPerParse), nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := parseSEIPacket(t, tc.nals...)
+			last := r.NALUnits[len(r.NALUnits)-1].SEI
+			if r.Complete || len(last.Messages) != tc.wantMessages || (last.BytesRead == 0) != (tc.wantActual == nil) {
+				t.Fatalf("unexpected parse at the message limit: complete=%v messages=%d bytes=%d", r.Complete, len(last.Messages), last.BytesRead)
+			}
+			if len(r.Diagnostics) != 1 || r.Diagnostics[0].Code != CodeSEIMessageLimit {
+				t.Fatalf("unexpected diagnostics: %+v", r.Diagnostics)
+			}
+			d := r.Diagnostics[0]
+			if d.Expected == nil || *d.Expected != tc.wantExpected {
+				t.Errorf("Expected should be the message limit %d: %+v", tc.wantExpected, d)
+			}
+			if !reflect.DeepEqual(d.Actual, tc.wantActual) {
+				t.Errorf("Actual should measure the message attempt only when the payload is read: %+v", d)
+			}
+		})
+	}
+}
+
 func TestSEISourceErrorsIncludingFullReadError(t *testing.T) {
 	packet := prefixPacket(seiNAL(seiMessageBytes(10, bytes.Repeat([]byte{7}, 5000))))
 	for _, err := range []error{context.Canceled, errors.New("storage failure")} {

@@ -221,6 +221,14 @@ jobs:
         run: /usr/bin/python3 -B -m unittest search_history_oracle_test native_search_history_test -v 2>&1 | tee ../../.cache/sh-ci/tool-tests.log
       - name: Generate independent search and dependency expectations
         run: /usr/bin/python3 -B tools/codec-regression/search_history_oracle.py --output-dir "$PWD/.cache/sh-ci/samples" 2>&1 | tee .cache/sh-ci/generation.log
+      - name: Verify Chinese and English native file flows
+        run: |
+          for locale in zh-CN en-US; do
+            /usr/bin/python3 -B tools/desktop-native/linux_smoke.py \
+              --binary "$PWD/desktop/build/bin/MuxRay" \
+              --output-dir "$PWD/.cache/sh-ci/language-$locale" \
+              --language-smoke "$locale" --timeout-seconds 240
+          done
       - name: Nine native search and dependency rounds in private Xvfb
         run: /usr/bin/python3 -B tools/codec-regression/native_search_history.py --input-dir "$PWD/.cache/sh-ci/samples" --binary "$PWD/desktop/build/bin/MuxRay" --output-dir "$PWD/.cache/sh-ci/native" --timeout-seconds 420 2>&1 | tee .cache/sh-ci/native.log
       - name: Verify the tested binary is unchanged

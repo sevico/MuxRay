@@ -20,7 +20,27 @@ import traceback
 ROOT = Path(__file__).resolve().parents[2]
 MIN_SOURCE_LIMIT = 16 << 20
 MAX_SOURCE_LIMIT = 1 << 30
-MAIN_WINDOW_TITLE = 'MuxRay · 码流透镜'
+SMOKE_UI = {
+    'zh-CN': {
+        'title': '码流透镜', 'empty': '从一个文件开始', 'open': '打开 FLV 文件',
+        'open_dialog': '选择 FLV 文件', 'indexed': '容器索引完整', 'tag_index': 'Tag 索引',
+        'diagnostics': '诊断 (1)', 'warning': '此 Tag 类型未知，已保留索引。',
+        'jump_tag': '跳转 Tag', 'details': '查看 Tag {tag} 详情', 'detail_diagnostics': '详情诊断 (',
+        'raw_bytes': '查看 Tag {tag} 原始字节', 'hex_bits': '查看 byte ',
+        'export': '导出诊断 JSON', 'save_dialog': '导出诊断快照 JSON',
+        'saved': '已保存 ', 'save_canceled': '已取消保存。', 'close': '关闭文件',
+    },
+    'en-US': {
+        'title': 'FLV Inspector', 'empty': 'Inspect an FLV file', 'open': 'Open FLV file',
+        'open_dialog': 'Select FLV file', 'indexed': 'Container indexing is complete', 'tag_index': 'Tag index',
+        'diagnostics': 'Diagnostics (1)', 'warning': 'unknown FLV tag type is indexed but not decoded',
+        'jump_tag': 'Go to tag', 'details': 'View details for Tag {tag}', 'detail_diagnostics': 'Detail diagnostics (',
+        'raw_bytes': 'View raw bytes for Tag {tag}', 'hex_bits': 'View bits at byte ',
+        'export': 'Export diagnostic JSON', 'save_dialog': 'Export diagnostic JSON',
+        'saved': 'Saved ', 'save_canceled': 'Save canceled.', 'close': 'Close file',
+    },
+}
+LANGUAGE_DIAGNOSTIC = 'FLV_TAG_TYPE_UNKNOWN'
 BUILD_VERSION_PATTERN = re.compile(
     r'(?:dev|(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
     r'(?:-(?:0|[1-9][0-9]*|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)'
@@ -28,16 +48,17 @@ BUILD_VERSION_PATTERN = re.compile(
     r'(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)')
 
 
-def is_main_window_title(title):
-    if title == MAIN_WINDOW_TITLE:
+def is_main_window_title(title, language='zh-CN'):
+    suffix = ' · ' + SMOKE_UI[language]['title']
+    if title == 'MuxRay' + suffix:
         return True
-    if not isinstance(title, str) or not title.startswith('MuxRay ') or not title.endswith(' · 码流透镜'):
+    if not isinstance(title, str) or not title.startswith('MuxRay ') or not title.endswith(suffix):
         return False
-    version = title[len('MuxRay '):-len(' · 码流透镜')]
+    version = title[len('MuxRay '):-len(suffix)]
     return 1 <= len(version) <= 64 and BUILD_VERSION_PATTERN.fullmatch(version) is not None
 
 
-def owned_window(display, owner_pid, property_type, title=None):
+def owned_window(display, owner_pid, property_type, title=None, *, language='zh-CN'):
     """Find one PID-owned native window; None requests the versioned main title."""
     found = []
     for item in display.screen().root.query_tree().children:
@@ -49,7 +70,7 @@ def owned_window(display, owner_pid, property_type, title=None):
             name = text.value.decode('utf-8') if text else item.get_wm_name()
         except UnicodeDecodeError:
             continue
-        matches = is_main_window_title(name) if title is None else name == title
+        matches = is_main_window_title(name, language) if title is None else name == title
         if matches:
             found.append(item)
     require(len(found) == 1, 'missing/ambiguous owned window: ' + (title or 'MuxRay main window'))
@@ -61,6 +82,7 @@ def arguments(argv=None):
     parser.add_argument('--binary', type=Path, default=ROOT / 'desktop/build/bin/MuxRay')
     parser.add_argument('--output-dir', type=Path, required=True, help='new absolute evidence directory')
     parser.add_argument('--source', type=Path, help='read-only local FLV; otherwise generate a small structural fixture')
+    parser.add_argument('--language-smoke', choices=SMOKE_UI, help='verify localized open, cancel, diagnostics and save with a generated fixture')
     parser.add_argument('--tag', type=int, help='supported detail Tag; default generated=4, supplied source=0')
     parser.add_argument('--continue-context', type=int, default=0, help='explicit AVC parameter replay actions, 0 through 4; export every stage')
     parser.add_argument('--revisit-tag', type=int, help='after replay, visit an earlier Tag then return to the selected Tag')
@@ -150,6 +172,12 @@ def arguments(argv=None):
         parser.error('codec source/frame actions require an exact compatible target')
     if len(set(args.codec_search_source)) != len(args.codec_search_source):
         parser.error('codec source actions must be distinct')
+    if args.language_smoke and ((args.source and not args.worker) or any((
+        args.continue_context, args.revisit_tag is not None, args.field_name, args.avc_search, args.avc_evidence,
+        args.codec_search, args.media_curves, args.mp3_browse, args.mp3_summary, args.mp3_page_steps,
+        args.mp3_jump_frame is not None, args.mp3_history,
+    ))):
+        parser.error('--language-smoke uses the generated fixture and does not combine with codec-specific flows')
     args.binary = args.binary.resolve()
     if not args.binary.is_file() or not os.access(args.binary, os.X_OK):
         parser.error('--binary must be an executable file; build with desktop/build-production.sh first')
@@ -532,6 +560,8 @@ def run_worker(args):
     from snapshot_check import BoundedSource, check_snapshot, fixture_tag_offsets
 
     out, source = args.output_dir, args.source
+    language = args.language_smoke or 'zh-CN'
+    base_ui = SMOKE_UI[language]
     require(os.environ.get('GSETTINGS_BACKEND') == 'memory', 'worker requires isolated launcher')
     record = json.loads((out / 'run.json').read_text())
     with BoundedSource(source, args.max_source_bytes) as stream:
@@ -546,7 +576,7 @@ def run_worker(args):
     known = {}
     with (out / 'parent.stdout.log').open('w') as stdout, (out / 'parent.stderr.log').open('w') as stderr:
         app = subprocess.Popen([str(args.binary)], stdout=stdout, stderr=stderr,
-                               env={**os.environ, 'MUXRAY_LANG': 'zh-CN'})
+                               env={**os.environ, 'MUXRAY_LANG': language})
     observe(app.pid, known)
     executable_hash = digest(Path('/proc') / str(app.pid) / 'exe')
     require(executable_hash == record['binarySHA256'], 'running executable differs from recorded binary')
@@ -610,7 +640,7 @@ def run_worker(args):
 
     def click(name, role='push button'):
         stage = None
-        if name == '关闭文件':
+        if name == base_ui['close']:
             stage = {'state': 'locating', 'startedUnixSeconds': time.time(),
                      'actionAttempted': False, 'actionReturned': False}
             result.setdefault('closeStages', []).append(stage)
@@ -634,7 +664,7 @@ def run_worker(args):
 
     def window(title=None):
         require(app.poll() is None, f'parent exited early: {app.returncode}')
-        return owned_window(screen, app.pid, X.AnyPropertyType, title)
+        return owned_window(screen, app.pid, X.AnyPropertyType, title, language=language)
 
     def focus(title=None):
         window(title).set_input_focus(X.RevertToParent, X.CurrentTime)
@@ -678,9 +708,9 @@ def run_worker(args):
             key(char, False)
         screen.sync()
         wait(lambda: node_text(find('entry', 'Tag ID')) == str(tag), 'Tag ID input')
-        click('跳转 Tag')
-        click(f'查看 Tag {tag} 详情', 'toggle button')
-        wait_text('详情诊断 (')
+        click(base_ui['jump_tag'])
+        click(base_ui['details'].format(tag=tag), 'toggle button')
+        wait_text(base_ui['detail_diagnostics'])
 
     def mp3_page_start():
         starts = set()
@@ -743,14 +773,16 @@ def run_worker(args):
 
     def export_snapshot(name, tag=None):
         if tag is not None:
-            click(f'查看 Tag {tag} 原始字节')
-            wait(lambda: any(name_.startswith('查看 byte ') for _, _, _, name_ in rows()), 'Hex bytes')
+            click(base_ui['raw_bytes'].format(tag=tag))
+            wait(lambda: any(name_.startswith(base_ui['hex_bits']) for _, _, _, name_ in rows()), 'Hex bytes')
         path = out / name
-        click('导出诊断 JSON')
+        click(base_ui['export'])
         find('push button', 'Save')
+        if args.language_smoke:
+            focus(base_ui['save_dialog'])
         picker_path(path, 6)
         submit_picker('Save')
-        wait_text('已保存 ' + name)
+        wait_text(base_ui['saved'] + name)
         snapshot = json.loads(path.read_text())
         if tag is not None:
             validate_export(snapshot, tag, record['origin'] == 'generated')
@@ -760,16 +792,45 @@ def run_worker(args):
 
     def open_source():
         search_root[0] = None
-        wait_text('从一个文件开始')
-        click('打开 FLV 文件')
+        wait_text(base_ui['empty'])
+        click(base_ui['open'])
         find('push button', 'Cancel')
-        focus('选择 FLV 文件')
+        focus(base_ui['open_dialog'])
         combo('l')
         picker_path(source, 11)
         submit_picker('Open')
         # A broad '部分结果' match also occurs in the still-scanning placeholder.
-        wait_text('容器索引完整', 90)
+        wait_text(base_ui['indexed'], 90)
         focus()
+
+    def cancel_open():
+        wait_text(base_ui['empty'])
+        focus()
+        click(base_ui['open'])
+        find('push button', 'Cancel')
+        focus(base_ui['open_dialog'])
+        submit_picker('Cancel')
+        wait_text(base_ui['empty'])
+        wait(lambda: find('push button', base_ui['open']).getState().contains(pyatspi.STATE_ENABLED), 'open enabled after cancel')
+        require(not source_fds(observe(app.pid, known), source), 'cancel unexpectedly opened the source')
+
+    def inspect_language_diagnostic():
+        click(base_ui['diagnostics'], 'page tab')
+        wait_text(LANGUAGE_DIAGNOSTIC)
+        wait_text(base_ui['warning'])
+        dump('language-diagnostic-ui.json')
+        click(base_ui['tag_index'], 'page tab')
+
+    def cancel_save():
+        canceled_path = out / 'canceled-snapshot.json'
+        click(base_ui['export'])
+        find('push button', 'Save')
+        focus(base_ui['save_dialog'])
+        picker_path(canceled_path, 6)
+        submit_picker('Cancel')
+        wait_text(base_ui['save_canceled'])
+        require(not canceled_path.exists(), 'canceled save created a file')
+        require(source_fds(observe(app.pid, known), source), 'canceled save closed the source')
 
     def start_search():
         labels = {'mismatches': 0, 'unknown': 1, 'all': 2}
@@ -871,7 +932,14 @@ def run_worker(args):
 
     result = {'passed': False, 'pid': app.pid}
     try:
+        if args.language_smoke:
+            result['languageSmoke'] = {'language': language}
+            cancel_open()
+            result['languageSmoke']['openCanceled'] = True
         open_source()
+        if args.language_smoke:
+            inspect_language_diagnostic()
+            result['languageSmoke']['diagnostic'] = LANGUAGE_DIAGNOSTIC
         if args.media_curves or args.mp3_summary:
             click('分析媒体')
             wait(lambda: find('push button', '查看媒体曲线').getState().contains(pyatspi.STATE_ENABLED), 'media summary ready', 90)
@@ -1167,13 +1235,16 @@ def run_worker(args):
             result['fieldSource'] = {'fieldName': args.field_name, 'span': span, 'initialFile': 'field-initial.json',
                                       'initialSnapshotCheck': checked, 'file': 'field-source.json', 'snapshotCheck': source_check,
                                       'uiFile': 'field-source-ui.json', 'uiSHA256': digest(out / 'field-source-ui.json')}
+        if args.language_smoke:
+            cancel_save()
+            result['languageSmoke']['saveCanceled'] = True
         _, result['snapshotCheck'] = export_snapshot('snapshot.json', args.tag)
         dump('saved-ui.json')
         result['sourceFDsBeforeClose'] = source_fds(observe(app.pid, known), source)
         require(result['sourceFDsBeforeClose'], 'no owned process holds the open source')
-        click('关闭文件')
+        click(base_ui['close'])
         result['closeStages'][-1]['state'] = 'waitingForEmptyUI'
-        wait_text('从一个文件开始')
+        wait_text(base_ui['empty'])
         result['closeStages'][-1]['state'] = 'waitingForSourceFDRelease'
         wait(lambda: not source_fds(observe(app.pid, known), source), 'source FD release')
         result['sourceFDsAfterClose'] = source_fds(observe(app.pid, known), source)
@@ -1240,6 +1311,8 @@ def launch(args):
                sys.executable, '-B', str(Path(__file__).resolve()), '--worker', '--binary', str(args.binary),
                '--output-dir', str(out), '--source', str(args.source), '--tag', str(args.tag),
                '--max-source-bytes', str(args.max_source_bytes), '--timeout-seconds', str(args.timeout_seconds)]
+    if args.language_smoke:
+        command.extend(['--language-smoke', args.language_smoke])
     command.extend(['--continue-context', str(args.continue_context)])
     if args.mp3_browse:
         command.append('--mp3-browse')
