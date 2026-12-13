@@ -67,7 +67,9 @@ GitHub Actions 的 **Release candidate** 工作流只支持手动启动，输入
 
 ## Linux 和 macOS 候选包
 
-在 **Release candidate** 工作流中将 `platforms` 设为 `linux-macos`，输入版本和源码的完整提交 SHA。工作流在原生 runner 构建三个 ZIP，核对实际二进制的第三方许可和 SHA-256。产物保存在该运行的 **Artifacts** 下，保留 14 天。
+在 **Release candidate** 工作流中将 `platforms` 设为 `linux-macos`，输入版本和源码的完整提交 SHA，保持 `release_package` 关闭。选择已包含此工作流和打包脚本的分支，提交号使用该分支的 HEAD。默认的 `windows` 选项仍支持 Windows 正式包。
+
+工作流在三个原生 runner 上分别构建、解压和启动程序。每个目标的 ZIP、`BUILD-INFO-<target>.json` 和 `SHA256SUMS-<target>.txt` 保存在该次运行的 **Artifacts** 下，保留 14 天。工作流不会创建 GitHub Release 或修改现有附件。
 
 | 目标 | ZIP 内容 | 运行条件 |
 | --- | --- | --- |
@@ -75,14 +77,21 @@ GitHub Actions 的 **Release candidate** 工作流只支持手动启动，输入
 | `macos-arm64` | `MuxRay.app` | Apple Silicon，构建使用 macOS 15 |
 | `macos-x64` | `MuxRay.app` | Intel，构建使用 macOS 15 |
 
-macOS 候选包使用临时签名（ad hoc），仅供测试。面向普通用户分发还需要 Developer ID 签名和 Apple 公证。
+Linux 会检查动态库，分别用中英文界面执行打开和保存的取消与成功路径、诊断、Tag 详情、Hex、快照版本、文件释放和退出。两个 Mac 目标各自在对应架构核对签名、启动包内程序、确认窗口可见并请求正常退出。Mac 启动检查不覆盖文件交互。
+
+macOS 候选包使用临时签名（ad hoc），仅供测试。面向普通用户分发前，需准备 Developer ID Application 身份，使用 Hardened Runtime 和安全时间戳对实际应用签名，按 [Apple 公证流程](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) 提交并装订公证票据。签名会改变二进制，正式包须按最终文件重做许可清单、校验和与原生验收。勿将候选 ZIP 改名作为正式包。
 
 本机构建需要与目标匹配的系统及 CPU、Go、Node.js 24、Python 3.11+ 和 Wails CLI v2.14.0。Linux 还需安装 `build-essential`、`pkg-config`、`libgtk-3-dev` 和 `libwebkit2gtk-4.1-dev`，macOS 需要 Xcode 命令行工具。构建 Apple Silicon 包时，先提交源码改动，再在仓库根目录运行以下命令。
 
 ```bash
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.14.0
-python3 -B tools/release/unix_candidate.py build --target macos-arm64 --version 0.2.1-dev \
-  --commit "$(git rev-parse HEAD)" --output .cache/candidate-macos-arm64
-python3 -B tools/release/unix_candidate.py verify --target macos-arm64 \
-  --assets .cache/candidate-macos-arm64/assets
+target=macos-arm64
+version=0.2.2-rc.1
+commit=$(git rev-parse HEAD)
+python3 -B tools/release/unix_candidate.py build --target "$target" --version "$version" \
+  --commit "$commit" --output ".cache/candidate-$target"
+python3 -B tools/release/unix_candidate.py verify --target "$target" --version "$version" \
+  --commit "$commit" --assets ".cache/candidate-$target/assets"
 ```
+
+从 Actions 下载时先解压外层 Artifact，在 `--assets` 指定只含该目标三个附件的目录。`--commit` 和 `--version` 可绑定预期提交和版本。验证需要 Python 3.11+ 和 Go，在其他系统也可检查包内清单、平台、指令集、可执行位、应用元数据及第三方许可。签名有效性仅在 macOS 上使用 `codesign` 检查。

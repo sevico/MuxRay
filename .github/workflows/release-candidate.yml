@@ -28,7 +28,7 @@ permissions:
 
 jobs:
   windows-candidate:
-    if: inputs.platforms != 'linux-macos'
+    if: inputs.platforms == 'windows'
     runs-on: windows-latest
     timeout-minutes: 30
     env:
@@ -98,6 +98,15 @@ jobs:
       CANDIDATE_COMMIT: ${{ inputs.commit }}
       CANDIDATE_TARGET: ${{ matrix.target }}
     steps:
+      - name: Check Unix candidate inputs
+        env:
+          RELEASE_PACKAGE: ${{ inputs.release_package }}
+        run: |
+          if [[ "$RELEASE_PACKAGE" == true ]]; then
+            echo '::error::Linux and macOS produce test candidates only. Clear release_package.'
+            exit 1
+          fi
+          [[ "$CANDIDATE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.commit }}
@@ -114,6 +123,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+      - name: Test candidate tooling
+        run: python -B -X warn_default_encoding -W error::EncodingWarning -m unittest discover -s tools/release -p 'test_*.py' -v
       - name: Install Linux build and GTK smoke dependencies
         if: runner.os == 'Linux'
         run: |
@@ -134,20 +145,40 @@ jobs:
           tags=()
           if [[ "$RUNNER_OS" == 'Linux' ]]; then tags=(-tags webkit2_41); fi
           go test "${tags[@]}" ./...
-      - name: Exercise extracted Linux package in GTK
-        if: runner.os == 'Linux'
+      - name: Extract the verified candidate
         run: |
           assets="$PWD/.cache/release-candidate/assets"
           extracted="$PWD/.cache/release-candidate/extracted"
           name="MuxRay-v$CANDIDATE_VERSION-$CANDIDATE_TARGET-candidate"
           unzip -q "$assets/$name.zip" -d "$extracted"
-          /usr/bin/python3 -B tools/desktop-native/linux_smoke.py --binary "$extracted/$name/MuxRay" \
-            --output-dir "$PWD/.cache/release-candidate/linux-smoke"
+          echo "BUNDLE_DIR=$extracted/$name" >> "$GITHUB_ENV"
+      - name: Exercise both languages in the extracted Linux package
+        if: runner.os == 'Linux'
+        run: |
+          test -x "$BUNDLE_DIR/MuxRay"
+          ldd "$BUNDLE_DIR/MuxRay" > .cache/release-candidate/ldd.txt
+          grep -F 'libgtk-3.so' .cache/release-candidate/ldd.txt
+          grep -F 'libwebkit2gtk-4.1.so' .cache/release-candidate/ldd.txt
+          for locale in zh-CN en-US; do
+            smoke="$PWD/.cache/release-candidate/smoke-$locale"
+            /usr/bin/python3 -B tools/desktop-native/linux_smoke.py --binary "$BUNDLE_DIR/MuxRay" \
+              --output-dir "$smoke" --language-smoke "$locale" --timeout-seconds 240
+            jq -e --arg v "$CANDIDATE_VERSION" '.producer | select(.name == "MuxRay" and .version == $v)' "$smoke/snapshot.json"
+            jq '{languageSmoke, exitCode, sourceUnchanged, sourceFDsAfterClose}' "$smoke/native-result.json"
+          done
+      - name: Verify and launch the extracted macOS bundle
+        if: runner.os == 'macOS'
+        timeout-minutes: 4
+        run: |
+          app="$BUNDLE_DIR/MuxRay.app"
+          test -x "$app/Contents/MacOS/MuxRay"
+          lipo "$app/Contents/MacOS/MuxRay" -verify_arch "$(uname -m)"
+          codesign --verify --strict --verbose=2 "$app"
+          swift tools/release/macos_smoke.swift "$app"
       - name: Upload candidate assets
         uses: actions/upload-artifact@v4
         with:
           name: MuxRay-${{ matrix.target }}-candidate-${{ github.run_id }}
           path: .cache/release-candidate/assets/*
-          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14

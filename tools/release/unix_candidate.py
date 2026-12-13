@@ -37,22 +37,26 @@ def binary_name(target):
     return 'MuxRay' if target == 'linux-x64' else MAC_BINARY
 
 
+def bundle_info(version):
+    bundle_version = re.match(r'\d+\.\d+\.\d+', version)[0]
+    return {
+        'CFBundleExecutable': 'MuxRay',
+        'CFBundleIdentifier': 'com.sevico.muxray',
+        'CFBundleName': 'MuxRay',
+        'CFBundlePackageType': 'APPL',
+        'CFBundleShortVersionString': bundle_version,
+        'CFBundleVersion': bundle_version,
+        'NSHighResolutionCapable': True,
+    }
+
+
 def make_app(exe, stage, version):
     binary = stage / MAC_BINARY
     binary.parent.mkdir(parents=True)
     shutil.copyfile(exe, binary)
     binary.chmod(0o755)
-    bundle_version = re.match(r'\d+\.\d+\.\d+', version)[0]
     with (stage / MAC_PLIST).open('xb') as stream:
-        plistlib.dump({
-            'CFBundleExecutable': 'MuxRay',
-            'CFBundleIdentifier': 'com.sevico.muxray',
-            'CFBundleName': 'MuxRay',
-            'CFBundlePackageType': 'APPL',
-            'CFBundleShortVersionString': bundle_version,
-            'CFBundleVersion': bundle_version,
-            'NSHighResolutionCapable': True,
-        }, stream)
+        plistlib.dump(bundle_info(version), stream)
     app = stage / MAC_APP
     run(['codesign', '--force', '--sign', '-', app], stage)
     run(['codesign', '--verify', '--strict', app], stage)
@@ -114,13 +118,21 @@ def build(args):
         f'MuxRay {args.version} desktop candidate ({target})\n\n{usage}'
         'Open a local FLV file to inspect tags, codec fields and raw bytes.\n'
         'See BUILD-INFO.json for the source commit and third-party notices for license details.\n', encoding='utf-8')
+    assets = package(stage, output, target, args.version, args.commit, metadata, licenses)
+    verify(assets, target, commit=args.commit, version=args.version)
+    print(f'Package verified: {assets / (name + ".zip")}')
+
+
+def package(stage, output, target, version, commit, metadata, licenses):
+    goos, _, tags = TARGETS[target]
+    name = name_for(version, target)
     files = licenses | {'LICENSE', 'README.txt', binary_name(target)}
     if goos == 'darwin':
         files |= {MAC_PLIST, MAC_RESOURCES}
     require({path.relative_to(stage).as_posix() for path in stage.rglob('*') if path.is_file()} == files,
             'Unexpected package contents.')
-    info = {'schemaVersion': 1, 'product': 'MuxRay', 'version': args.version, 'status': 'candidate',
-            'sourceCommit': args.commit, 'sourceURL': 'https://github.com/sevico/MuxRay/tree/' + args.commit,
+    info = {'schemaVersion': 1, 'product': 'MuxRay', 'version': version, 'status': 'candidate',
+            'sourceCommit': commit, 'sourceURL': 'https://github.com/sevico/MuxRay/tree/' + commit,
             'platform': target, 'archiveRoot': name, 'license': 'MIT',
             'build': {'goVersion': metadata['goVersion'], 'buildTags': tags, 'trimpath': True,
                       'signing': 'ad-hoc' if goos == 'darwin' else 'none'},
@@ -140,23 +152,37 @@ def build(args):
             zipped.writestr(member, contained_file(stage, path).read_bytes())
     (assets / f'SHA256SUMS-{target}.txt').write_text(
         ''.join(f'{sha(assets / path)}  {path}\n' for path in (archive.name, info_name)), encoding='ascii')
-    verify(assets, target)
-    print(f'Package verified: {archive}')
+    return assets
 
 
-def verify(assets, target):
+def verify(assets, target, *, commit=None, version=None):
+    assets = assets.resolve()
     info_name = f'BUILD-INFO-{target}.json'
     info_path = contained_file(assets, info_name)
+    public_text(info_path)
     info = read_json(info_path)
-    require(info['schemaVersion'] == 1 and info['platform'] == target and info['status'] == 'candidate',
+    require(info['schemaVersion'] == 1 and info['product'] == 'MuxRay' and info['license'] == 'MIT'
+            and info['platform'] == target and info['status'] == 'candidate',
             'Unexpected package metadata.')
     name = name_for(info['version'], target)
-    require(info['archiveRoot'] == name and re.fullmatch('[0-9a-f]{40}', info['sourceCommit']),
+    require(info['archiveRoot'] == name and re.fullmatch('[0-9a-f]{40}', info['sourceCommit'])
+            and info['sourceURL'] == 'https://github.com/sevico/MuxRay/tree/' + info['sourceCommit'],
             'Unexpected archive identity.')
+    require(commit is None or info['sourceCommit'] == commit, 'Unexpected source commit.')
+    require(version is None or info['version'] == version, 'Unexpected package version.')
+    signing = 'none' if target == 'linux-x64' else 'ad-hoc'
+    require(info['build']['signing'] == signing and info['build']['trimpath'] is True,
+            'Unexpected signing or trimpath declaration.')
     archive = contained_file(assets, f'{name}.zip')
-    checksums = contained_file(assets, f'SHA256SUMS-{target}.txt').read_text(encoding='ascii')
+    sums = contained_file(assets, f'SHA256SUMS-{target}.txt')
+    require(set(assets.iterdir()) == {archive, info_path, sums}, 'Unexpected candidate assets.')
+    checksums = sums.read_text(encoding='ascii')
     require(checksums == ''.join(f'{sha(path)}  {path.name}\n' for path in (archive, info_path)), 'Checksum mismatch.')
     binary = binary_name(target)
+    required = {binary, 'LICENSE', 'README.txt', 'license-inventory.json', 'THIRD-PARTY-NOTICES.txt'}
+    if target != 'linux-x64':
+        required |= {MAC_PLIST, MAC_RESOURCES}
+    require(required <= set(info['files']), 'Missing required package files.')
     expected = {f'{name}/{path}' for path in info['files']} | {f'{name}/BUILD-INFO.json'}
     require(len({path.casefold() for path in expected}) == len(expected), 'Archive paths collide.')
     for path in expected:
@@ -168,7 +194,8 @@ def verify(assets, target):
                 'Archive exceeds package bounds.')
         for member in members:
             expected_mode = 0o100755 if member.filename == f'{name}/{binary}' else 0o100644
-            require(member.external_attr >> 16 == expected_mode, 'Unexpected archive file mode.')
+            require(member.create_system == 3 and member.external_attr >> 16 == expected_mode,
+                    'Unexpected archive file mode.')
         zipped.extractall(temporary)
         stage = Path(temporary) / name
         exe = contained_file(stage, binary)
@@ -187,6 +214,8 @@ def verify(assets, target):
         approved = licenses | {'LICENSE', 'README.txt', binary}
         if target != 'linux-x64':
             approved |= {MAC_PLIST, MAC_RESOURCES}
+            with contained_file(stage, MAC_PLIST).open('rb') as stream:
+                require(plistlib.load(stream) == bundle_info(info['version']), 'Unexpected macOS bundle metadata.')
             if sys.platform == 'darwin':
                 run(['codesign', '--verify', '--strict', stage / MAC_APP], stage)
         require(set(info['files']) == approved, 'Unapproved package contents.')
@@ -204,14 +233,17 @@ def main():
     check = commands.add_parser('verify')
     check.add_argument('--target', choices=TARGETS, required=True)
     check.add_argument('--assets', type=Path, required=True)
+    check.add_argument('--commit', help='require this exact source commit')
+    check.add_argument('--version', help='require this exact package version')
     args = parser.parse_args()
     try:
         if args.command == 'build':
             build(args)
         else:
-            verify(args.assets.resolve(), args.target)
+            verify(args.assets.resolve(), args.target, commit=args.commit, version=args.version)
             print(f'Package verified for {args.target}.')
-    except (ValueError, OSError, KeyError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
+    except (ValueError, OSError, KeyError, plistlib.InvalidFileException,
+            subprocess.CalledProcessError, zipfile.BadZipFile) as error:
         parser.exit(1, 'Package failed: ' + str(error) + '\n')
 
 

@@ -69,6 +69,9 @@ jobs:
           go test -tags pickerprocess -count=1 ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go vet -tags pickerprocess ./...
+      - name: Offline Windows, Linux and macOS packaging tests
+        working-directory: .
+        run: python -B -X warn_default_encoding -W error::EncodingWarning -m unittest discover -s tools/release -p 'test_*.py' -v
       - name: Deterministic native fixture tests
         working-directory: .
         run: python -B -m unittest discover -s tools/desktop-native -p '*fixtures_test.py' -v
